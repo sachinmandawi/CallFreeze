@@ -28,8 +28,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AirplanemodeActive
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -70,8 +72,8 @@ import com.callfreeze.app.service.FreezeMonitorService
 import com.callfreeze.app.shizuku.ShizukuManager
 import com.callfreeze.app.ui.CallFreezeBottomToast
 import com.callfreeze.app.ui.HomeScreen
-import com.callfreeze.app.ui.LogsScreen
 import com.callfreeze.app.ui.PermissionsScreen
+import com.callfreeze.app.ui.PresetsScreen
 import com.callfreeze.app.ui.RulesScreen
 import com.callfreeze.app.ui.SettingsScreen
 import com.callfreeze.app.ui.ThemesScreen
@@ -86,6 +88,7 @@ import com.callfreeze.app.util.UpdateChecker
 import com.callfreeze.app.util.UpdateNotificationHelper
 import com.sachinmandawi.themes.AppThemeMeta
 import com.sachinmandawi.themes.AppThemePalette
+import com.sachinmandawi.themes.ThemeCatalog
 import com.sachinmandawi.themes.ThemePreferences
 import com.sachinmandawi.themes.themeScreenWallpaper
 import com.sachinmandawi.updater.UpdateAvailableDialog
@@ -102,7 +105,7 @@ import java.io.File
 private enum class MainTab(val label: String, val icon: ImageVector) {
     HOME("Freeze", Icons.Rounded.AirplanemodeActive),
     RULES("Rules", Icons.Rounded.Apps),
-    LOGS("Logs", Icons.Rounded.Terminal),
+    PRESETS("Presets", Icons.Rounded.Tune),
     SETTINGS("Settings", Icons.Rounded.Settings)
 }
 
@@ -359,7 +362,7 @@ private fun CallFreezeRoot(
             .statusBarsPadding()
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // CleanBar-style header
+            // CleanBar-style header with top-right Rewarded Themes pill
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -368,30 +371,37 @@ private fun CallFreezeRoot(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Call", color = c.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp)
-                    Text("Freeze", color = c.accent, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp)
+                    Text("Call", color = c.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.45).sp)
+                    Text("Freeze", color = c.accent, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.45).sp)
                 }
-                val hasAccess = uiState.backendLabel != "No Access"
-                val pillColor = if (hasAccess) c.mint else c.amber
+                val unlockedThemeCount = remember(unlockedIds) { ThemeUnlockRules.unlockedCatalogCount(unlockedIds) }
+                val totalThemeCount = remember { ThemeCatalog.all.size }
+                val allUnlocked = unlockedThemeCount >= totalThemeCount
                 Row(
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(iconTintBg(pillColor, c.isDark))
-                        .border(1.dp, pillColor.copy(alpha = 0.25f), CircleShape)
+                        .background(c.pillActive)
+                        .border(1.dp, c.accent.copy(alpha = 0.48f), CircleShape)
                         .clickable {
                             doVibrate(context, 20L)
-                            subPage = SubPage.PERMISSIONS
+                            subPage = SubPage.THEMES
                         }
-                        .padding(horizontal = 11.dp, vertical = 5.dp),
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(pillColor))
+                    Icon(
+                        imageVector = if (allUnlocked) Icons.Rounded.CheckCircle else Icons.Rounded.Lock,
+                        contentDescription = null,
+                        tint = c.accent,
+                        modifier = Modifier.size(13.dp)
+                    )
                     Text(
-                        text = if (hasAccess) "${uiState.backendLabel} Ready" else "Setup Access",
-                        color = pillColor,
+                        text = if (allUnlocked) "Themes" else "Themes $unlockedThemeCount/$totalThemeCount",
+                        color = c.accent,
                         fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
                     )
                 }
             }
@@ -444,7 +454,7 @@ private fun CallFreezeRoot(
                             showToast(if (it) "Carrier IMS override fallback enabled" else "Carrier override disabled")
                         },
                         onOpenPermissions = { subPage = SubPage.PERMISSIONS },
-                        onOpenLogs = { currentTab = MainTab.LOGS },
+                        onOpenLogs = { currentTab = MainTab.PRESETS },
                         onForceRestore = {
                             scope.launch {
                                 CallFreezeController.restore(context, FreezeReason.MANUAL)
@@ -509,7 +519,7 @@ private fun CallFreezeRoot(
                         }
                     )
 
-                    MainTab.LOGS -> LogsScreen(
+                    MainTab.PRESETS -> PresetsScreen(
                         selectedPreset = effectivePreset,
                         presetIsAuto = presetOverride == null,
                         keep5gNr = keep5gNr,
