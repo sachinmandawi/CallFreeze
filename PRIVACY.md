@@ -2,6 +2,7 @@
 
 **Effective Date:** December 31, 2026  
 **App:** CallFreeze (`com.callfreeze.app`)  
+**Live URL:** https://sachinmandawi.github.io/callfreeze-privacy/  
 **Repository:** https://github.com/sachinmandawi/CallFreeze
 
 CallFreeze respects your privacy. This policy explains what stays on your device and what limited data is processed by third-party services used in the app.

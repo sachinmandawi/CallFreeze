@@ -1,0 +1,115 @@
+================================================================
+XIAOMI GETAPPS SUBMISSION METADATA — CallFreeze
+Console: https://global.developer.mi.com
+================================================================
+
+App Name:
+CallFreeze
+
+Package Name (must match APK exactly):
+com.callfreeze.app
+
+Version:
+1.0.3 (versionCode: 4)
+
+Category:
+Tools  (Secondary / Tag: Utilities, Productivity)
+
+Contains Ads:
+YES (Google AdMob — optional rewarded video ads only; zero banners, zero auto-interstitials)
+
+In-App Purchases:
+NO
+
+Login Required:
+NO
+
+Age Rating / Content Rating:
+Everyone / All Ages (No violence, no mature content, no user-generated content)
+
+Privacy Policy URL:
+https://sachinmandawi.github.io/callfreeze-privacy/
+
+Official Website:
+https://sachinmandawi.github.io
+
+Support / Developer Email:
+sachinmandawi@gmail.com
+
+Source Code (GitHub):
+https://github.com/sachinmandawi/CallFreeze
+
+----------------------------------------------------------------
+SHORT / ONE-LINE DESCRIPTION (<= 80 chars)
+----------------------------------------------------------------
+Block cellular calls while keeping 4G/5G mobile data alive — no Airplane Mode.
+
+----------------------------------------------------------------
+FULL DESCRIPTION
+----------------------------------------------------------------
+CallFreeze is a lightweight, modern Android utility powered by Shizuku (non-root) or Root (KernelSU / Magisk / APatch) that blocks incoming cellular calls ("subscriber unavailable") while keeping mobile data alive — without Airplane Mode.
+
+KEY FEATURES
+• 1-Tap Freeze & Exact Restore — Snapshots your exact original network masks, VoLTE/IMS preferences, and any disabled IMS packages before applying. Restoring puts everything back cleanly — even after rebooting.
+• Dual-SIM & Single-SIM Detection — Freeze SIM 1, SIM 2, or Both. Empty SIM slots automatically disable cleanly.
+• Optional 5G NR Keep-Alive — Experimental LTE + LTE_CA + NR mask alongside the safe default LTE + LTE_CA mask.
+• Per-App Auto Freeze — Automatically freeze calls when selected apps open (BGMI, Free Fire, YouTube, study apps) and restore on exit.
+• DND Sync — Automatically freeze calls whenever Do Not Disturb turns ON.
+• Daily Schedule & Auto-Off Timer — Same-day and overnight schedules with modern HR:MIN time picker plus 15m–4h auto-off timers.
+• Quick Settings Tile & Persistent Notification — Instant 1-tap Freeze/Restore control with silent status notification.
+• Device-Safe Presets — Automatically detects Xiaomi HyperOS/MIUI (never disables persistent com.mediatek.ims), Samsung One UI (never disables com.sec.imsservice), Stock/Pixel, OnePlus/realme, vivo/iQOO, and Android 9–11.
+• 44 Curated Themes — Default Sakura is free out of the box; unlock additional Light, Dark, or Material You themes permanently with 1 optional short video ad each.
+• Built-In Diagnostic Logs & In-App Updater — Live activity log viewer, copyable diagnostic report, Emergency Restore, and GitHub Releases update checker.
+
+PRIVACY & PERMISSIONS
+CallFreeze operates locally on your device via Shizuku or optional Root (no account required, no backend server). Advertising uses optional, user-initiated Google AdMob rewarded videos only (zero banner ads, zero automatic popups), with Google UMP consent support. Android Auto-Backup preserves only your unlocked theme IDs and theme selection — active network snapshots are never backed up.
+
+NOTE
+Shizuku (available on Google Play / GitHub) or Root is required to apply cellular call-freeze commands. While CallFreeze is active, normal cellular calls and SMS fallback are blocked; emergency call behavior depends on your carrier and firmware.
+
+----------------------------------------------------------------
+WHAT'S NEW (v1.0.3)
+----------------------------------------------------------------
+• Initial Xiaomi GetApps release build with production AdMob rewarded unlocks (zero banners / zero auto-interstitials)
+• Floating Glass bottom navigation with smooth frame-clock capsule slide
+• Animated Hero Freeze button with Dots + Crystals snowfall while frozen
+• Tap-only haptic feedback on the Freeze button
+• Single-SIM auto-detection & clean brand-logo Device Presets
+• Updated Privacy Policy hosted at https://sachinmandawi.github.io/callfreeze-privacy/
+
+----------------------------------------------------------------
+KEYWORDS / TAGS
+----------------------------------------------------------------
+call freeze, block calls keep data, shizuku, root, gaming mode, dual sim, volte, 5g, ims, no airplane mode, focus mode
+
+----------------------------------------------------------------
+NOTES FOR XIAOMI GETAPPS REVIEWERS (IMPORTANT — paste this!)
+----------------------------------------------------------------
+No login or account is required to test CallFreeze.
+CallFreeze is a local system utility powered by Shizuku (moe.shizuku.privileged.api) or optional Root.
+To test freezing and restoring calls while keeping mobile data alive:
+1. Install and start Shizuku via Wireless Debugging (standard Android ADB API), or grant Root access.
+2. Open CallFreeze and grant Notification and Shizuku permissions when prompted (if HyperOS suppresses the Shizuku popup, enable "Display pop-up windows while running in the background" for Shizuku or authorize CallFreeze inside Shizuku -> Authorized applications).
+3. Tap "Tap to Freeze" on the Home screen to freeze calls; tap again (or tap Restore on the notification / Emergency Restore in Settings) to restore original network settings exactly.
+Privacy Policy: https://sachinmandawi.github.io/callfreeze-privacy/
+Ads: Strictly optional rewarded video ads only — no banners and no automatic interstitials. Users may tap a locked theme in the Themes gallery and choose "Watch Ad" to unlock it permanently.
+
+----------------------------------------------------------------
+FILES IN THIS KIT
+----------------------------------------------------------------
+• CallFreeze-v1.0.3.apk                 (signed V1+V2+V3 release APK)
+• icon_512x512.png                      (512x512 solid RGB PNG, zero alpha)
+• feature_graphic_1024x500.png          (1024x500 solid RGB PNG banner)
+• screenshots/01..07_*.png              (7 crisp 1080x1920 RGB PNGs — upload top 5 or all 7)
+  Recommended top 5 order: 01, 02, 03, 04, 07
+
+----------------------------------------------------------------
+AFTER GETAPPS APPROVES CALLFREEZE — LINK IN ADMOB
+----------------------------------------------------------------
+1. Copy your live Xiaomi GetApps listing URL.
+2. Open AdMob -> Apps -> CallFreeze -> App settings -> App store details.
+3. Link the Xiaomi GetApps store listing (package: com.callfreeze.app).
+4. AdMob already sees https://sachinmandawi.github.io/app-ads.txt (HTTP 200).
+5. Ensure a GDPR consent message is published in AdMob -> Privacy & messaging ->
+   European regulations using Privacy Policy URL:
+   https://sachinmandawi.github.io/callfreeze-privacy/
