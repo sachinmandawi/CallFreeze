@@ -1,0 +1,676 @@
+package com.callfreeze.app
+
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AirplanemodeActive
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.lifecycleScope
+import com.callfreeze.app.ads.AdsManager
+import com.callfreeze.app.ads.ThemeUnlockManager
+import com.callfreeze.app.ads.ThemeUnlockRules
+import com.callfreeze.app.core.CallFreezeController
+import com.callfreeze.app.core.FreezePrefs
+import com.callfreeze.app.core.FreezeReason
+import com.callfreeze.app.core.PresetId
+import com.callfreeze.app.core.ShellBackend
+import com.callfreeze.app.core.SimSlotMode
+import com.callfreeze.app.service.FreezeMonitorService
+import com.callfreeze.app.shizuku.ShizukuManager
+import com.callfreeze.app.ui.CallFreezeBottomToast
+import com.callfreeze.app.ui.HomeScreen
+import com.callfreeze.app.ui.LogsScreen
+import com.callfreeze.app.ui.PermissionsScreen
+import com.callfreeze.app.ui.RulesScreen
+import com.callfreeze.app.ui.SettingsScreen
+import com.callfreeze.app.ui.ThemesScreen
+import com.callfreeze.app.ui.doVibrate
+import com.callfreeze.app.ui.iconTintBg
+import com.callfreeze.app.ui.openExternalUrl
+import com.callfreeze.app.ui.theme.CallFreezeTheme
+import com.callfreeze.app.ui.tintedInsetBg
+import com.callfreeze.app.util.AppLogger
+import com.callfreeze.app.util.ScheduleHelper
+import com.callfreeze.app.util.UpdateChecker
+import com.callfreeze.app.util.UpdateNotificationHelper
+import com.sachinmandawi.themes.AppThemeMeta
+import com.sachinmandawi.themes.AppThemePalette
+import com.sachinmandawi.themes.ThemePreferences
+import com.sachinmandawi.themes.themeScreenWallpaper
+import com.sachinmandawi.updater.UpdateAvailableDialog
+import com.sachinmandawi.updater.UpdateCardInfo
+import com.sachinmandawi.updater.UpdateDialogColors
+import com.sachinmandawi.updater.UpdateDialogState
+import com.sachinmandawi.updater.UpdateDownloadDialog
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import rikka.shizuku.Shizuku
+import java.io.File
+
+private enum class MainTab(val label: String, val icon: ImageVector) {
+    HOME("Freeze", Icons.Rounded.AirplanemodeActive),
+    RULES("Rules", Icons.Rounded.Apps),
+    LOGS("Logs", Icons.Rounded.Terminal),
+    SETTINGS("Settings", Icons.Rounded.Settings)
+}
+
+private enum class SubPage { NONE, THEMES, PERMISSIONS }
+
+class MainActivity : ComponentActivity() {
+
+    private var shizukuRunningState by mutableStateOf(false)
+    private var shizukuGrantedState by mutableStateOf(false)
+    private var rootAvailableState by mutableStateOf(false)
+    private var shizukuResultSeq by mutableIntStateOf(0)
+    private var shizukuActivityLeftSeq by mutableIntStateOf(0)
+
+    private val binderReceivedListener = Shizuku.OnBinderReceivedListener {
+        runOnUiThread { refreshPrivilegeState() }
+    }
+    private val binderDeadListener = Shizuku.OnBinderDeadListener {
+        runOnUiThread { refreshPrivilegeState() }
+    }
+    private val permResultListener = Shizuku.OnRequestPermissionResultListener { reqCode, grantResult ->
+        if (reqCode == ShizukuManager.SHIZUKU_REQ_CODE) {
+            ShizukuManager.recordPermissionEvent("result:$grantResult")
+            runOnUiThread {
+                shizukuResultSeq++
+                refreshPrivilegeState()
+            }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        AppLogger.installCrashCapture(this)
+        UpdateNotificationHelper.schedulePeriodicCheck(this)
+        AdsManager.initialize(this)
+
+        runCatching {
+            Shizuku.addBinderReceivedListenerSticky(binderReceivedListener)
+            Shizuku.addBinderDeadListener(binderDeadListener)
+            Shizuku.addRequestPermissionResultListener(permResultListener)
+        }
+        refreshPrivilegeState()
+
+        val themePrefs = ThemePreferences.getInstance(this)
+        val unlockMgr = ThemeUnlockManager.getInstance(this)
+
+        setContent {
+            val rawSelection by themePrefs.selection.collectAsState()
+            val unlockedIds by unlockMgr.unlockedIds.collectAsState()
+            val supportsMaterial = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+            val safeSelection = remember(rawSelection, unlockedIds, supportsMaterial) {
+                ThemeUnlockRules.resolveSafeSelection(rawSelection, unlockedIds, supportsMaterial)
+            }
+
+            CallFreezeTheme(
+                themeMode = safeSelection.mode,
+                lightThemeId = safeSelection.lightThemeId,
+                darkThemeId = safeSelection.darkThemeId
+            ) {
+                val c = AppThemePalette
+                DisposableEffect(c.isDark, c.bg, c.bar) {
+                    enableEdgeToEdge(
+                        statusBarStyle = if (c.isDark) SystemBarStyle.dark(Color.Transparent.toArgb())
+                        else SystemBarStyle.light(Color.Transparent.toArgb(), Color.Transparent.toArgb()),
+                        navigationBarStyle = if (c.isDark) SystemBarStyle.dark(c.bar.toArgb())
+                        else SystemBarStyle.light(c.bar.toArgb(), c.bar.toArgb())
+                    )
+                    onDispose {}
+                }
+
+                CallFreezeRoot(
+                    themeMode = safeSelection.mode,
+                    lightThemeId = safeSelection.lightThemeId,
+                    darkThemeId = safeSelection.darkThemeId,
+                    unlockedIds = unlockedIds,
+                    shizukuRunning = shizukuRunningState,
+                    shizukuGranted = shizukuGrantedState,
+                    rootAvailable = rootAvailableState,
+                    shizukuResultSeq = shizukuResultSeq,
+                    shizukuActivityLeftSeq = shizukuActivityLeftSeq,
+                    onRefreshPrivileges = { refreshPrivilegeState() },
+                    onRequestShizuku = { ShizukuManager.requestPermission() },
+                    onUnlockThemeId = { unlockMgr.unlock(it) },
+                    onSetThemeMode = { themePrefs.setMode(it) },
+                    onSelectTheme = { spec, mode -> themePrefs.selectTheme(spec, mode) }
+                )
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshPrivilegeState()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        shizukuActivityLeftSeq++
+    }
+
+    override fun onDestroy() {
+        AdsManager.cancelPendingRequests(this)
+        runCatching {
+            Shizuku.removeBinderReceivedListener(binderReceivedListener)
+            Shizuku.removeBinderDeadListener(binderDeadListener)
+            Shizuku.removeRequestPermissionResultListener(permResultListener)
+        }
+        super.onDestroy()
+    }
+
+    private fun refreshPrivilegeState() {
+        shizukuRunningState = ShizukuManager.isShizukuAvailable()
+        shizukuGrantedState = ShizukuManager.hasPermission()
+        lifecycleScope.launch {
+            rootAvailableState = ShellBackend.detectRoot(forceRefresh = true)
+            CallFreezeController.refreshState(this@MainActivity)
+            if (shizukuGrantedState || rootAvailableState) {
+                CallFreezeController.refreshSimInfo(this@MainActivity)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CallFreezeRoot(
+    themeMode: com.sachinmandawi.themes.ThemeMode,
+    lightThemeId: String,
+    darkThemeId: String,
+    unlockedIds: Set<String>,
+    shizukuRunning: Boolean,
+    shizukuGranted: Boolean,
+    rootAvailable: Boolean,
+    shizukuResultSeq: Int,
+    shizukuActivityLeftSeq: Int,
+    onRefreshPrivileges: () -> Unit,
+    onRequestShizuku: () -> com.callfreeze.app.shizuku.ShizukuPermissionRequestResult,
+    onUnlockThemeId: (String) -> Unit,
+    onSetThemeMode: (com.sachinmandawi.themes.ThemeMode) -> Unit,
+    onSelectTheme: (com.sachinmandawi.themes.ThemeSpec, com.sachinmandawi.themes.ThemeMode?) -> Unit
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    val c = AppThemePalette
+    val meta = AppThemeMeta
+
+    val uiState by CallFreezeController.state.collectAsState()
+    val simInfos by CallFreezeController.simInfos.collectAsState()
+
+    var currentTab by remember { mutableStateOf(MainTab.HOME) }
+    var subPage by remember { mutableStateOf(SubPage.NONE) }
+
+    var simMode by remember { mutableStateOf(FreezePrefs.getSimSlotMode(context)) }
+    var timerMinutes by remember { mutableIntStateOf(FreezePrefs.getTimerMinutes(context)) }
+    var keep5gNr by remember { mutableStateOf(FreezePrefs.isKeep5gNr(context)) }
+    var carrierOverride by remember { mutableStateOf(FreezePrefs.isCarrierOverrideEnabled(context)) }
+    var presetOverride by remember { mutableStateOf(FreezePrefs.getPresetOverride(context)) }
+    var appRulesEnabled by remember { mutableStateOf(FreezePrefs.isAppRulesEnabled(context)) }
+    var appRulesPackages by remember { mutableStateOf(FreezePrefs.getAppRulesPackages(context)) }
+    var dndSyncEnabled by remember { mutableStateOf(FreezePrefs.isDndSyncEnabled(context)) }
+    var scheduleEnabled by remember { mutableStateOf(FreezePrefs.isScheduleEnabled(context)) }
+    var startHour by remember { mutableIntStateOf(FreezePrefs.getStartHour(context)) }
+    var startMinute by remember { mutableIntStateOf(FreezePrefs.getStartMinute(context)) }
+    var endHour by remember { mutableIntStateOf(FreezePrefs.getEndHour(context)) }
+    var endMinute by remember { mutableIntStateOf(FreezePrefs.getEndMinute(context)) }
+    var scheduleDays by remember { mutableStateOf(FreezePrefs.getScheduleDays(context)) }
+    var preferRoot by remember { mutableStateOf(FreezePrefs.isPreferRoot(context)) }
+    var rebootReapply by remember { mutableStateOf(FreezePrefs.isRebootReapplyEnabled(context)) }
+
+    var toastMessage by remember { mutableStateOf<String?>(null) }
+    var toastJob by remember { mutableStateOf<Job?>(null) }
+
+    // GitHub Releases updater state
+    var checkingUpdate by remember { mutableStateOf(false) }
+    var updateDialogState by remember { mutableStateOf<UpdateDialogState>(UpdateDialogState.Hidden) }
+    var downloadJob by remember { mutableStateOf<Job?>(null) }
+
+    fun showToast(msg: String) {
+        toastJob?.cancel()
+        toastMessage = msg
+        toastJob = scope.launch {
+            delay(2500L)
+            toastMessage = null
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        CallFreezeController.refreshState(context)
+    }
+
+    fun checkUpdates(manual: Boolean) {
+        if (checkingUpdate) return
+        checkingUpdate = true
+        scope.launch {
+            val res = UpdateChecker.checkForUpdates()
+            checkingUpdate = false
+            res.fold(
+                onSuccess = { info ->
+                    FreezePrefs.setLastUpdateCheckMillis(context, System.currentTimeMillis())
+                    if (info.hasUpdate) {
+                        updateDialogState = UpdateDialogState.Available(
+                            UpdateCardInfo(
+                                latestVersion = info.latestVersion,
+                                downloadUrl = info.downloadUrl,
+                                releaseNotes = info.releaseNotes,
+                                htmlUrl = info.htmlUrl
+                            )
+                        )
+                    } else if (manual) {
+                        showToast("You're on the latest version (${BuildConfig.VERSION_NAME})")
+                    }
+                },
+                onFailure = { e ->
+                    if (manual) showToast("Update check failed: ${e.message ?: "offline"}")
+                }
+            )
+        }
+    }
+
+    if (subPage == SubPage.THEMES) {
+        ThemesScreen(
+            themeMode = themeMode,
+            lightThemeId = lightThemeId,
+            darkThemeId = darkThemeId,
+            unlockedIds = unlockedIds,
+            onUnlockId = onUnlockThemeId,
+            onSetThemeMode = onSetThemeMode,
+            onSelectTheme = onSelectTheme,
+            onBack = { subPage = SubPage.NONE }
+        )
+        return
+    }
+    if (subPage == SubPage.PERMISSIONS) {
+        PermissionsScreen(
+            shizukuRunning = shizukuRunning,
+            shizukuGranted = shizukuGranted,
+            rootAvailable = rootAvailable,
+            shizukuResultSeq = shizukuResultSeq,
+            shizukuActivityLeftSeq = shizukuActivityLeftSeq,
+            onRefreshStatus = onRefreshPrivileges,
+            onRequestShizuku = onRequestShizuku,
+            onBack = { subPage = SubPage.NONE }
+        )
+        return
+    }
+
+    val effectivePreset = presetOverride ?: com.callfreeze.app.core.DevicePresetDetector.detectCurrent()
+    val backdrop = tintedInsetBg()
+    val wallpaperMod = if (meta.hasArt) Modifier.themeScreenWallpaper(meta.themeId, backdrop) else Modifier
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(backdrop)
+            .then(wallpaperMod)
+            .statusBarsPadding()
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // CleanBar-style header
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Call", color = c.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp)
+                    Text("Freeze", color = c.accent, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp)
+                }
+                val hasAccess = uiState.backendLabel != "No Access"
+                val pillColor = if (hasAccess) c.mint else c.amber
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(iconTintBg(pillColor, c.isDark))
+                        .border(1.dp, pillColor.copy(alpha = 0.25f), CircleShape)
+                        .clickable {
+                            doVibrate(context, 20L)
+                            subPage = SubPage.PERMISSIONS
+                        }
+                        .padding(horizontal = 11.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(pillColor))
+                    Text(
+                        text = if (hasAccess) "${uiState.backendLabel} Ready" else "Setup Access",
+                        color = pillColor,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            Box(modifier = Modifier.weight(1f)) {
+                when (currentTab) {
+                    MainTab.HOME -> HomeScreen(
+                        uiState = uiState,
+                        simInfos = simInfos,
+                        selectedSimMode = simMode,
+                        timerMinutes = timerMinutes,
+                        keep5gNr = keep5gNr,
+                        carrierOverride = carrierOverride,
+                        presetTitle = effectivePreset.title,
+                        onToggleFreeze = {
+                            scope.launch {
+                                val res = CallFreezeController.toggle(context, FreezeReason.MANUAL)
+                                res.fold(
+                                    onSuccess = { active ->
+                                        if (active) {
+                                            FreezeMonitorService.start(context)
+                                            showToast("Calls frozen · Mobile data alive")
+                                        } else {
+                                            FreezeMonitorService.stopIfNotNeeded(context)
+                                            showToast("Original network & VoLTE restored")
+                                        }
+                                    },
+                                    onFailure = { e -> showToast(e.message ?: "Toggle failed") }
+                                )
+                            }
+                        },
+                        onSelectSimMode = {
+                            simMode = it
+                            FreezePrefs.setSimSlotMode(context, it)
+                            showToast("Target: ${it.label}")
+                        },
+                        onSelectTimerMinutes = {
+                            timerMinutes = it
+                            FreezePrefs.setTimerMinutes(context, it)
+                            showToast(if (it == 0) "Auto-off timer disabled" else "Auto-off set: ${it}m")
+                        },
+                        onToggleKeep5gNr = {
+                            keep5gNr = it
+                            FreezePrefs.setKeep5gNr(context, it)
+                            showToast(if (it) "Experimental 5G NR mask enabled" else "Safe LTE+ mask selected")
+                        },
+                        onToggleCarrierOverride = {
+                            carrierOverride = it
+                            FreezePrefs.setCarrierOverrideEnabled(context, it)
+                            showToast(if (it) "Carrier IMS override fallback enabled" else "Carrier override disabled")
+                        },
+                        onOpenPermissions = { subPage = SubPage.PERMISSIONS },
+                        onOpenLogs = { currentTab = MainTab.LOGS },
+                        onForceRestore = {
+                            scope.launch {
+                                CallFreezeController.restore(context, FreezeReason.MANUAL)
+                                FreezeMonitorService.stopIfNotNeeded(context)
+                                showToast("Exact restore completed")
+                            }
+                        }
+                    )
+
+                    MainTab.RULES -> RulesScreen(
+                        appRulesEnabled = appRulesEnabled,
+                        selectedPackages = appRulesPackages,
+                        dndSyncEnabled = dndSyncEnabled,
+                        scheduleEnabled = scheduleEnabled,
+                        startHour = startHour,
+                        startMinute = startMinute,
+                        endHour = endHour,
+                        endMinute = endMinute,
+                        scheduleDays = scheduleDays,
+                        onToggleAppRules = { enabled ->
+                            appRulesEnabled = enabled
+                            FreezePrefs.setAppRulesEnabled(context, enabled)
+                            if (enabled && appRulesPackages.isNotEmpty()) FreezeMonitorService.start(context)
+                            else FreezeMonitorService.stopIfNotNeeded(context)
+                            showToast(if (enabled) "Per-App Auto Freeze enabled" else "Per-App Auto Freeze paused")
+                        },
+                        onTogglePackage = { pkg ->
+                            val updated = if (pkg in appRulesPackages) appRulesPackages - pkg else appRulesPackages + pkg
+                            appRulesPackages = updated
+                            FreezePrefs.setAppRulesPackages(context, updated)
+                            if (appRulesEnabled) {
+                                if (updated.isNotEmpty()) FreezeMonitorService.start(context)
+                                else FreezeMonitorService.stopIfNotNeeded(context)
+                            }
+                        },
+                        onToggleDndSync = { enabled ->
+                            dndSyncEnabled = enabled
+                            FreezePrefs.setDndSyncEnabled(context, enabled)
+                            if (enabled) FreezeMonitorService.start(context)
+                            else FreezeMonitorService.stopIfNotNeeded(context)
+                            showToast(if (enabled) "DND Sync enabled" else "DND Sync disabled")
+                        },
+                        onToggleSchedule = { enabled ->
+                            scheduleEnabled = enabled
+                            FreezePrefs.setScheduleEnabled(context, enabled)
+                            ScheduleHelper.scheduleDailyWindow(context)
+                            showToast(if (enabled) "Daily schedule active" else "Daily schedule paused")
+                        },
+                        onUpdateScheduleTimes = { sh, sm, eh, em ->
+                            startHour = sh; startMinute = sm; endHour = eh; endMinute = em
+                            FreezePrefs.setScheduleTimes(context, sh, sm, eh, em)
+                            if (scheduleEnabled) ScheduleHelper.scheduleDailyWindow(context)
+                            showToast("Schedule updated")
+                        },
+                        onToggleScheduleDay = { day ->
+                            val next = if (day in scheduleDays) {
+                                (scheduleDays - day).ifEmpty { scheduleDays }
+                            } else scheduleDays + day
+                            scheduleDays = next
+                            FreezePrefs.setScheduleDays(context, next)
+                            if (scheduleEnabled) ScheduleHelper.scheduleDailyWindow(context)
+                        }
+                    )
+
+                    MainTab.LOGS -> LogsScreen(
+                        selectedPreset = effectivePreset,
+                        presetIsAuto = presetOverride == null,
+                        keep5gNr = keep5gNr,
+                        carrierOverride = carrierOverride,
+                        onSelectPreset = { override ->
+                            presetOverride = override
+                            FreezePrefs.setPresetOverride(context, override)
+                            showToast(override?.title ?: "Auto device preset enabled")
+                        },
+                        onToast = { showToast(it) }
+                    )
+
+                    MainTab.SETTINGS -> SettingsScreen(
+                        preferRoot = preferRoot,
+                        rebootReapply = rebootReapply,
+                        backendLabel = uiState.backendLabel,
+                        isCheckingUpdate = checkingUpdate,
+                        onTogglePreferRoot = {
+                            preferRoot = it
+                            FreezePrefs.setPreferRoot(context, it)
+                            onRefreshPrivileges()
+                        },
+                        onToggleRebootReapply = {
+                            rebootReapply = it
+                            FreezePrefs.setRebootReapplyEnabled(context, it)
+                        },
+                        onOpenThemes = { subPage = SubPage.THEMES },
+                        onOpenPermissions = { subPage = SubPage.PERMISSIONS },
+                        onCheckUpdates = { checkUpdates(manual = true) },
+                        onForceRestore = {
+                            scope.launch {
+                                val res = CallFreezeController.restore(context, FreezeReason.MANUAL)
+                                FreezeMonitorService.stopIfNotNeeded(context)
+                                showToast(if (res.isSuccess) "Network & VoLTE restored" else (res.exceptionOrNull()?.message ?: "Restore failed"))
+                            }
+                        },
+                        onToast = { showToast(it) }
+                    )
+                }
+            }
+
+            // Non-floating Material 3 Bottom Navigation Bar (CleanBar style)
+            HorizontalDivider(color = c.lineSoft, thickness = 0.8.dp)
+            NavigationBar(
+                containerColor = c.bar,
+                tonalElevation = 0.dp,
+                modifier = Modifier.navigationBarsPadding()
+            ) {
+                MainTab.entries.forEach { tab ->
+                    val selected = currentTab == tab
+                    NavigationBarItem(
+                        selected = selected,
+                        onClick = {
+                            if (!selected) {
+                                doVibrate(context, 18L)
+                                currentTab = tab
+                            }
+                        },
+                        icon = { Icon(tab.icon, contentDescription = tab.label) },
+                        label = {
+                            Text(
+                                tab.label,
+                                fontSize = 11.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            )
+                        },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = c.accent,
+                            selectedTextColor = c.text,
+                            indicatorColor = c.pillActive,
+                            unselectedIconColor = c.muted,
+                            unselectedTextColor = c.muted
+                        )
+                    )
+                }
+            }
+        }
+
+        CallFreezeBottomToast(
+            message = toastMessage,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 90.dp)
+        )
+    }
+
+    val dialogColors = UpdateDialogColors(
+        isDark = c.isDark,
+        background = c.bg,
+        surface = c.surface,
+        surfaceVariant = c.surface2,
+        border = c.line,
+        text = c.text,
+        muted = c.muted,
+        accent = c.accent,
+        onAccent = c.onAccent,
+        success = c.mint,
+        error = c.coral
+    )
+
+    fun startUpdateDownload(info: UpdateCardInfo) {
+        if (!info.downloadUrl.endsWith(".apk", ignoreCase = true)) {
+            openExternalUrl(context, info.htmlUrl.ifBlank { UpdateChecker.RELEASES_FALLBACK_URL })
+            updateDialogState = UpdateDialogState.Hidden
+            return
+        }
+        downloadJob?.cancel()
+        updateDialogState = UpdateDialogState.Downloading(info, 0L, -1L)
+        downloadJob = scope.launch {
+            val res = UpdateChecker.downloadUpdateWithProgress(context, info.downloadUrl) { got, total ->
+                updateDialogState = UpdateDialogState.Downloading(info, got, total)
+            }
+            res.fold(
+                onSuccess = { file -> updateDialogState = UpdateDialogState.Ready(info, file) },
+                onFailure = { e -> updateDialogState = UpdateDialogState.Failed(info, e.message ?: "Download failed") }
+            )
+        }
+    }
+
+    when (val updState = updateDialogState) {
+        is UpdateDialogState.Available -> UpdateAvailableDialog(
+            currentVersion = BuildConfig.VERSION_NAME,
+            update = updState.update,
+            onDismiss = { updateDialogState = UpdateDialogState.Hidden },
+            onDownload = { startUpdateDownload(updState.update) },
+            appName = "CallFreeze",
+            colors = dialogColors
+        )
+        is UpdateDialogState.Downloading,
+        is UpdateDialogState.Ready,
+        is UpdateDialogState.Failed -> UpdateDownloadDialog(
+            currentVersion = BuildConfig.VERSION_NAME,
+            state = updState,
+            onCancel = {
+                downloadJob?.cancel()
+                updateDialogState = UpdateDialogState.Hidden
+            },
+            onInstall = { apk ->
+                UpdateChecker.installDownloadedApk(context, apk).onFailure {
+                    showToast(it.message ?: "Could not open installer")
+                }
+                updateDialogState = UpdateDialogState.Hidden
+            },
+            onRetry = {
+                val info = when (updState) {
+                    is UpdateDialogState.Downloading -> updState.update
+                    is UpdateDialogState.Ready -> updState.update
+                    is UpdateDialogState.Failed -> updState.update
+                    else -> return@UpdateDownloadDialog
+                }
+                startUpdateDownload(info)
+            },
+            onOpenBrowser = { url ->
+                openExternalUrl(context, url.ifBlank { UpdateChecker.RELEASES_FALLBACK_URL })
+                updateDialogState = UpdateDialogState.Hidden
+            },
+            onDismiss = { updateDialogState = UpdateDialogState.Hidden },
+            appName = "CallFreeze",
+            colors = dialogColors
+        )
+        UpdateDialogState.Hidden -> Unit
+    }
+}
