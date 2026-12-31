@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,12 +47,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.callfreeze.app.R
 import com.callfreeze.app.core.DevicePresetDetector
 import com.callfreeze.app.core.PresetId
 import com.callfreeze.app.util.AppLogger
@@ -234,7 +239,6 @@ fun PresetsScreen(
                 PresetId.entries.forEachIndexed { idx, preset ->
                     val isSelected = selectedPreset == preset
                     val isExpanded = expandedPreset == preset
-                    val (shortLabel, brandTint) = presetBrandMeta(preset)
                     val badgeTint = when (preset) {
                         PresetId.XIAOMI_HYPEROS -> c.mint
                         PresetId.STOCK_PIXEL -> c.cyan
@@ -259,20 +263,7 @@ fun PresetsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(RoundedCornerShape(11.dp))
-                                    .background(iconTintBg(brandTint, c.isDark)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = shortLabel,
-                                    color = brandTint,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                            }
+                            PresetBrandLogo(preset = preset)
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     text = preset.title,
@@ -370,7 +361,7 @@ fun PresetsScreen(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 50.dp)
+                                    .padding(start = 54.dp)
                                     .clip(RoundedCornerShape(13.dp))
                                     .background(Color(0xFF0F172A))
                                     .padding(10.dp),
@@ -400,7 +391,7 @@ fun PresetsScreen(
                             }
                         }
                     }
-                    if (idx < PresetId.entries.lastIndex) CallFreezeGroupDivider(startPadding = 64.dp)
+                    if (idx < PresetId.entries.lastIndex) CallFreezeGroupDivider(startPadding = 68.dp)
                 }
             }
         } else {
@@ -519,12 +510,52 @@ private fun SegmentButton(
     }
 }
 
-private fun presetBrandMeta(preset: PresetId): Pair<String, Color> = when (preset) {
-    PresetId.XIAOMI_HYPEROS -> "Mi" to Color(0xFFEA580C)
-    PresetId.STOCK_PIXEL -> "Px" to Color(0xFF0284C7)
-    PresetId.SAMSUNG_ONE_UI -> "S" to Color(0xFFC97B08)
-    PresetId.ONEPLUS_OXYGENOS -> "1+" to Color(0xFFE11D48)
-    PresetId.VIVO_ORIGINOS -> "V" to Color(0xFF4F46E5)
-    PresetId.UNIVERSAL -> "U" to Color(0xFF0D9468)
-    PresetId.LEGACY_ANDROID_9_11 -> "A9" to Color(0xFF475569)
+@Composable
+private fun PresetBrandLogo(preset: PresetId) {
+    if (preset == PresetId.XIAOMI_HYPEROS) {
+        Box(
+            modifier = Modifier.size(42.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(29.dp)
+                    .height(20.dp)
+                    .background(Color.White)
+            )
+            Icon(
+                painter = painterResource(R.drawable.ic_brand_xiaomi),
+                contentDescription = "Xiaomi",
+                tint = Color(0xFFFF6900),
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        return
+    }
+
+    val (resId, bgColor, logoWidth) = when (preset) {
+        PresetId.STOCK_PIXEL -> Triple(R.drawable.ic_brand_google, Color(0xFF4285F4), 23.dp)
+        PresetId.SAMSUNG_ONE_UI -> Triple(R.drawable.ic_brand_samsung, Color(0xFF1428A0), 36.dp)
+        PresetId.ONEPLUS_OXYGENOS -> Triple(R.drawable.ic_brand_oneplus, Color(0xFFF50514), 25.dp)
+        PresetId.VIVO_ORIGINOS -> Triple(R.drawable.ic_brand_vivo, Color(0xFF415FFF), 35.dp)
+        PresetId.UNIVERSAL -> Triple(R.drawable.ic_brand_android, Color(0xFF1EA85B), 27.dp)
+        PresetId.LEGACY_ANDROID_9_11 -> Triple(R.drawable.ic_brand_android, Color(0xFF64748B), 27.dp)
+        PresetId.XIAOMI_HYPEROS -> Triple(R.drawable.ic_brand_xiaomi, Color(0xFFFF6900), 42.dp)
+    }
+
+    Box(
+        modifier = Modifier
+            .size(42.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(bgColor),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            painter = painterResource(resId),
+            contentDescription = preset.title,
+            colorFilter = ColorFilter.tint(Color.White),
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.width(logoWidth)
+        )
+    }
 }
