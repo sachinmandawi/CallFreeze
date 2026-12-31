@@ -1,11 +1,14 @@
 package com.callfreeze.app.ui
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -311,21 +314,44 @@ private fun FreezeHeroCard(
     val active = uiState.isActive
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val btnScale by animateFloatAsState(if (pressed) 0.93f else 1f, tween(150), label = "heroBtnScale")
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.91f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "heroPressScale"
+    )
 
-    val inf = rememberInfiniteTransition(label = "radar")
+    val inf = rememberInfiniteTransition(label = "heroPulse")
     val ringScale by inf.animateFloat(
-        initialValue = 0.85f,
-        targetValue = 1.9f,
-        animationSpec = infiniteRepeatable(tween(2100, easing = LinearEasing), RepeatMode.Restart),
+        initialValue = if (active) 0.85f else 1.0f,
+        targetValue = if (active) 1.65f else 1.44f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = if (active) 2100 else 2200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
         label = "ringScale"
     )
     val ringAlpha by inf.animateFloat(
-        initialValue = 0.5f,
+        initialValue = if (active) 0.50f else 0.42f,
         targetValue = 0f,
-        animationSpec = infiniteRepeatable(tween(2100, easing = LinearEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = if (active) 2100 else 2200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
         label = "ringAlpha"
     )
+    val breatheScale by inf.animateFloat(
+        initialValue = 1.0f,
+        targetValue = 1.045f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1100, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "idleBreatheScale"
+    )
+    val combinedScale = pressScale * if (!active && !uiState.isBusy && !pressed) breatheScale else 1f
 
     val bgBrush = if (active) {
         Brush.linearGradient(listOf(Color(0xFF0C1E35), Color(0xFF0E3D4B)))
@@ -344,21 +370,21 @@ private fun FreezeHeroCard(
             .padding(horizontal = 18.dp, vertical = 22.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(modifier = Modifier.size(124.dp), contentAlignment = Alignment.Center) {
-            if (active) {
+        Box(modifier = Modifier.size(134.dp), contentAlignment = Alignment.Center) {
+            if (!uiState.isBusy) {
                 Box(
                     modifier = Modifier
                         .size(92.dp)
                         .scale(ringScale)
                         .alpha(ringAlpha)
                         .clip(CircleShape)
-                        .border(2.dp, Color(0xFF34D399), CircleShape)
+                        .border(2.dp, if (active) Color(0xFF34D399) else c.accent, CircleShape)
                 )
             }
             Box(
                 modifier = Modifier
                     .size(102.dp)
-                    .scale(btnScale)
+                    .scale(combinedScale)
                     .clip(CircleShape)
                     .background(
                         if (active) Brush.linearGradient(listOf(Color(0xFF10B981), Color(0xFF06B6D4)))
