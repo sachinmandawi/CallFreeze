@@ -8,6 +8,20 @@
 
 CallFreeze is a CleanBar-style Android utility powered by **Shizuku** (non-root) or **Root** (KernelSU / Magisk / APatch) that makes your phone unreachable for cellular calls (*"subscriber unavailable"*) while keeping **mobile data alive** — without Airplane Mode.
 
+## Screenshots
+
+<p align="center">
+  <img src="screenshots/01_CallFreeze_Freeze_Calls_Keep_Data.png" width="185" alt="Freeze Calls, Keep Data" />
+  <img src="screenshots/02_CallFreeze_Calls_Frozen_5G_Alive.png" width="185" alt="Calls Frozen, 5G Alive" />
+  <img src="screenshots/03_CallFreeze_Smart_Auto_Freeze.png" width="185" alt="Smart Auto-Freeze" />
+  <img src="screenshots/04_CallFreeze_Device_Safe_Presets.png" width="185" alt="Device-Safe Presets" />
+</p>
+<p align="center">
+  <img src="screenshots/05_CallFreeze_Live_Activity_Logs.png" width="185" alt="Live Activity Logs" />
+  <img src="screenshots/06_CallFreeze_Root_Shizuku_Safety.png" width="185" alt="Root, Shizuku & Safety" />
+  <img src="screenshots/07_CallFreeze_Color_Themes.png" width="185" alt="44+ Color Themes" />
+</p>
+
 ## Features
 - **1-Tap Freeze & Exact Restore:** Records your exact original network masks, settings, and any disabled IMS packages before applying. Restoring puts everything back — even after switching presets or rebooting.
 - **Dual-SIM & Single-SIM Detection:** Freeze `SIM 1`, `SIM 2`, or `Both` — empty SIM slots automatically disable cleanly.
