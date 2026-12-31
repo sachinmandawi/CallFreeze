@@ -21,7 +21,8 @@ enum class FreezeReason(val label: String) {
 
 data class SimInfo(
     val slot: Int,
-    val label: String
+    val label: String,
+    val isPresent: Boolean = true
 )
 
 data class FreezeSnapshot(

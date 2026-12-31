@@ -8,6 +8,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -361,21 +362,22 @@ fun PresetsScreen(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 54.dp)
                                     .clip(RoundedCornerShape(13.dp))
                                     .background(Color(0xFF0F172A))
-                                    .padding(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Text(
                                     "ON COMMANDS (SIM 1)",
                                     color = Color(0xFF38BDF8),
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.Monospace
+                                    fontFamily = FontFamily.Monospace,
+                                    softWrap = false
                                 )
                                 onCmds.forEach {
-                                    Text(it, color = Color(0xFFE2E8F0), fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                                    Text(it, color = Color(0xFFE2E8F0), fontSize = 10.5.sp, fontFamily = FontFamily.Monospace, softWrap = false)
                                 }
                                 Spacer(Modifier.height(4.dp))
                                 Text(
@@ -383,10 +385,11 @@ fun PresetsScreen(
                                     color = Color(0xFF34D399),
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.Monospace
+                                    fontFamily = FontFamily.Monospace,
+                                    softWrap = false
                                 )
                                 offCmds.forEach {
-                                    Text(it, color = Color(0xFFE2E8F0), fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                                    Text(it, color = Color(0xFFE2E8F0), fontSize = 10.5.sp, fontFamily = FontFamily.Monospace, softWrap = false)
                                 }
                             }
                         }

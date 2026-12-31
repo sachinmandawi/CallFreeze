@@ -300,6 +300,14 @@ private fun CallFreezeRoot(
         CallFreezeController.refreshState(context)
     }
 
+    LaunchedEffect(simInfos) {
+        val safe = CallFreezeController.resolveSafeSimMode(simMode, simInfos)
+        if (safe != simMode) {
+            simMode = safe
+            FreezePrefs.setSimSlotMode(context, safe)
+        }
+    }
+
     fun checkUpdates(manual: Boolean) {
         if (checkingUpdate) return
         checkingUpdate = true

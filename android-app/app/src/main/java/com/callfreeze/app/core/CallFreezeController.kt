@@ -59,21 +59,60 @@ object CallFreezeController {
         )
     }
 
+    internal fun parseSimInfos(alphaRaw: String, stateRaw: String): List<SimInfo> {
+        val alphaParts = if (alphaRaw.isBlank()) emptyList() else alphaRaw.split(",").map { it.trim() }
+        val stateParts = if (stateRaw.isBlank()) emptyList() else stateRaw.split(",").map { it.trim().uppercase() }
+
+        fun isSlotPresent(slot: Int): Boolean {
+            if (stateParts.isEmpty()) return true
+            if (slot >= stateParts.size) return false
+            val st = stateParts[slot]
+            return st.isNotEmpty() && st != "ABSENT"
+        }
+
+        fun slotLabel(slot: Int, present: Boolean): String {
+            if (!present) return "No SIM"
+            return alphaParts.getOrNull(slot)?.takeIf { it.isNotBlank() } ?: "SIM ${slot + 1}"
+        }
+
+        val sim1Present = isSlotPresent(0)
+        val sim2Present = isSlotPresent(1)
+        return listOf(
+            SimInfo(0, slotLabel(0, sim1Present), isPresent = sim1Present),
+            SimInfo(1, slotLabel(1, sim2Present), isPresent = sim2Present)
+        )
+    }
+
+    internal fun resolveSafeSimMode(requested: SimSlotMode, simInfos: List<SimInfo>): SimSlotMode {
+        val s1 = simInfos.getOrNull(0)?.isPresent ?: true
+        val s2 = simInfos.getOrNull(1)?.isPresent ?: true
+        return when {
+            s1 && s2 -> requested
+            s1 -> SimSlotMode.SIM_1
+            s2 -> SimSlotMode.SIM_2
+            else -> requested
+        }
+    }
+
     suspend fun refreshSimInfo(context: Context) {
         val appCtx = context.applicationContext
-        val res = ShellBackend.execute(appCtx, "getprop gsm.sim.operator.alpha", timeoutSeconds = 4L, logCommand = false)
+        val res = ShellBackend.execute(
+            appCtx,
+            "echo \"ALPHA:$(getprop gsm.sim.operator.alpha)\"; echo \"STATE:$(getprop gsm.sim.state)\"",
+            timeoutSeconds = 4L,
+            logCommand = false
+        )
         val raw = res.getOrNull().orEmpty()
         if (raw.isNotBlank()) {
-            val parts = raw.split(",").map { it.trim() }
-            val list = buildList {
-                add(SimInfo(0, parts.getOrNull(0)?.takeIf { it.isNotBlank() } ?: "SIM 1"))
-                if (parts.size >= 2) {
-                    add(SimInfo(1, parts.getOrNull(1)?.takeIf { it.isNotBlank() } ?: "SIM 2"))
-                } else {
-                    add(SimInfo(1, "SIM 2"))
-                }
-            }
+            val alpha = raw.lineSequence().firstOrNull { it.startsWith("ALPHA:") }?.removePrefix("ALPHA:").orEmpty()
+            val state = raw.lineSequence().firstOrNull { it.startsWith("STATE:") }?.removePrefix("STATE:").orEmpty()
+            val list = parseSimInfos(alpha, state)
             _simInfos.value = list
+            val currentMode = FreezePrefs.getSimSlotMode(appCtx)
+            val safeMode = resolveSafeSimMode(currentMode, list)
+            if (safeMode != currentMode) {
+                FreezePrefs.setSimSlotMode(appCtx, safeMode)
+            }
         }
     }
 
@@ -129,7 +168,12 @@ object CallFreezeController {
 
         _state.value = _state.value.copy(isBusy = true, lastError = null, backendLabel = backend.label)
         val preset = FreezePrefs.getEffectivePreset(appCtx)
-        val targetSlots = slots.distinct().filter { it in 0..1 }.ifEmpty { listOf(0) }
+        val presentSlots = _simInfos.value.filter { it.isPresent }.map { it.slot }
+        val targetSlots = if (presentSlots.isNotEmpty()) {
+            slots.distinct().filter { it in presentSlots }.ifEmpty { presentSlots }
+        } else {
+            slots.distinct().filter { it in 0..1 }.ifEmpty { listOf(0) }
+        }
         val existingSnap = FreezePrefs.getSnapshot(appCtx)
 
         val savedMasks = existingSnap?.originalMasks?.toMutableMap() ?: mutableMapOf()

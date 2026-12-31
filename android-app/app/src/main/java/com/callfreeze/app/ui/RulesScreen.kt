@@ -6,26 +6,33 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
 import android.util.LruCache
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Close
@@ -53,15 +60,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.callfreeze.app.util.ScheduleLogic
 import com.sachinmandawi.themes.AppThemePalette
 import kotlinx.coroutines.Dispatchers
@@ -182,59 +199,97 @@ fun RulesScreen(
                 )
                 if (scheduleEnabled) {
                     CallFreezeGroupDivider(startPadding = 14.dp)
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        TimeChip(
-                            label = "Start",
-                            value = ScheduleLogic.formatTime12Hour(startHour, startMinute),
-                            onClick = { editingStartTime = true },
-                            modifier = Modifier.weight(1f)
-                        )
-                        TimeChip(
-                            label = "End",
-                            value = ScheduleLogic.formatTime12Hour(endHour, endMinute),
-                            onClick = { editingEndTime = true },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    val days = listOf(
-                        Calendar.SUNDAY to "S",
-                        Calendar.MONDAY to "M",
-                        Calendar.TUESDAY to "T",
-                        Calendar.WEDNESDAY to "W",
-                        Calendar.THURSDAY to "T",
-                        Calendar.FRIDAY to "F",
-                        Calendar.SATURDAY to "S"
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        days.forEach { (dayInt, letter) ->
-                            val active = dayInt in scheduleDays
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             Box(
                                 modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(if (active) c.accent else c.surface2)
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(c.surface2)
                                     .clickable {
                                         doVibrate(context, 18L)
-                                        onToggleScheduleDay(dayInt)
-                                    },
+                                        editingStartTime = true
+                                    }
+                                    .padding(10.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(
-                                    letter,
-                                    color = if (active) c.onAccent else c.muted,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("FREEZE", color = c.muted, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        ScheduleLogic.formatTime12Hour(startHour, startMinute),
+                                        color = c.coral,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(c.surface2)
+                                    .clickable {
+                                        doVibrate(context, 18L)
+                                        editingEndTime = true
+                                    }
+                                    .padding(10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("RESTORE", color = c.muted, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        ScheduleLogic.formatTime12Hour(endHour, endMinute),
+                                        color = c.mint,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                        val days = listOf(
+                            Calendar.SUNDAY to "S",
+                            Calendar.MONDAY to "M",
+                            Calendar.TUESDAY to "T",
+                            Calendar.WEDNESDAY to "W",
+                            Calendar.THURSDAY to "T",
+                            Calendar.FRIDAY to "F",
+                            Calendar.SATURDAY to "S"
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            days.forEach { (dayInt, letter) ->
+                                val active = dayInt in scheduleDays
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .aspectRatio(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (active) c.accent else c.surface2)
+                                        .clickable {
+                                            doVibrate(context, 18L)
+                                            onToggleScheduleDay(dayInt)
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        letter,
+                                        color = if (active) c.onAccent else c.muted,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
                         }
                     }
@@ -422,9 +477,9 @@ fun RulesScreen(
     }
 
     if (editingStartTime) {
-        SimpleTimePickerDialog(
-            title = "Start Time",
-            initialHour = startHour,
+        ModernTimeInputDialog(
+            title = "Freeze Time",
+            initialHour24 = startHour,
             initialMinute = startMinute,
             onDismiss = { editingStartTime = false },
             onConfirm = { h, m ->
@@ -434,9 +489,9 @@ fun RulesScreen(
         )
     }
     if (editingEndTime) {
-        SimpleTimePickerDialog(
-            title = "End Time",
-            initialHour = endHour,
+        ModernTimeInputDialog(
+            title = "Restore Time",
+            initialHour24 = endHour,
             initialMinute = endMinute,
             onDismiss = { editingEndTime = false },
             onConfirm = { h, m ->
@@ -444,22 +499,6 @@ fun RulesScreen(
                 onUpdateScheduleTimes(startHour, startMinute, h, m)
             }
         )
-    }
-}
-
-@Composable
-private fun TimeChip(label: String, value: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val c = AppThemePalette
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(c.surface2)
-            .border(1.dp, c.line, RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 9.dp)
-    ) {
-        Text(label, color = c.muted, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
-        Text(value, color = c.accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -556,104 +595,297 @@ private fun drawableToBoundedBitmap(drawable: Drawable): Bitmap? = try {
     null
 }
 
+/** Reused directly from CleanBar ModernTimeInputDialog. */
 @Composable
-private fun SimpleTimePickerDialog(
+private fun ModernTimeInputDialog(
     title: String,
-    initialHour: Int,
+    initialHour24: Int,
     initialMinute: Int,
     onDismiss: () -> Unit,
-    onConfirm: (Int, Int) -> Unit
+    onConfirm: (hour24: Int, minute: Int) -> Unit
 ) {
     val c = AppThemePalette
-    val parts = remember(initialHour, initialMinute) { ScheduleLogic.to12HourParts(initialHour, initialMinute) }
-    var hour12 by remember(initialHour, initialMinute) { mutableIntStateOf(parts.hour12) }
-    var minute by remember(initialHour, initialMinute) { mutableIntStateOf(parts.minute) }
-    var isPm by remember(initialHour, initialMinute) { mutableStateOf(parts.isPm) }
+    val context = LocalContext.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val minuteFocusRequester = remember { FocusRequester() }
+    val initial = remember(initialHour24, initialMinute) {
+        ScheduleLogic.to12HourParts(initialHour24, initialMinute)
+    }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
-                .background(c.surface)
-                .border(1.dp, c.line, RoundedCornerShape(22.dp))
-                .padding(18.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(title, color = c.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(14.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StepperBox(
-                    "Hour",
-                    "%02d".format(Locale.US, hour12),
-                    onUp = { hour12 = if (hour12 >= 12) 1 else hour12 + 1 },
-                    onDown = { hour12 = if (hour12 <= 1) 12 else hour12 - 1 }
-                )
-                Text(":", color = c.text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                StepperBox(
-                    "Min",
-                    "%02d".format(Locale.US, minute),
-                    onUp = { minute = (minute + 5) % 60 },
-                    onDown = { minute = (minute + 55) % 60 }
-                )
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(c.pillActive)
-                        .clickable { isPm = !isPm }
-                        .padding(horizontal = 12.dp, vertical = 14.dp)
-                ) {
-                    Text(if (isPm) "PM" else "AM", color = c.accent, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                }
+    var hourText by remember(initialHour24, initialMinute) {
+        mutableStateOf(String.format(Locale.US, "%02d", initial.hour12))
+    }
+    var minuteText by remember(initialHour24, initialMinute) {
+        mutableStateOf(String.format(Locale.US, "%02d", initial.minute))
+    }
+    var isPm by remember(initialHour24, initialMinute) { mutableStateOf(initial.isPm) }
+    var hourFocused by remember { mutableStateOf(false) }
+    var minFocused by remember { mutableStateOf(false) }
+    var errorText by remember { mutableStateOf<String?>(null) }
+
+    fun submitTime() {
+        val h12 = hourText.toIntOrNull()
+        val m = minuteText.toIntOrNull()
+        when {
+            h12 == null || h12 !in 1..12 -> errorText = "Enter hour between 1 and 12"
+            m == null || m !in 0..59 -> errorText = "Enter minute between 00 and 59"
+            else -> {
+                keyboardController?.hide()
+                doVibrate(context)
+                onConfirm(ScheduleLogic.to24Hour(h12, isPm), m)
             }
-            Spacer(Modifier.height(16.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
-                    onClick = onDismiss,
-                    colors = ButtonDefaults.buttonColors(containerColor = c.surface2, contentColor = c.text),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1f)
-                ) { Text("Cancel") }
-                Button(
-                    onClick = { onConfirm(ScheduleLogic.to24Hour(hour12, isPm), minute) },
-                    colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1f)
-                ) { Text("Save", fontWeight = FontWeight.Bold) }
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(horizontal = 24.dp)
+                .widthIn(max = 248.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(c.surface)
+                .border(1.dp, c.line, RoundedCornerShape(18.dp))
+                .padding(14.dp)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = title,
+                    color = c.text,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    TimeDigitBox(
+                        value = hourText,
+                        label = "HR",
+                        focused = hourFocused,
+                        imeAction = ImeAction.Next,
+                        keyboardActions = KeyboardActions(
+                            onNext = { minuteFocusRequester.requestFocus() }
+                        ),
+                        onFocusChange = { hourFocused = it },
+                        onValueChange = { raw ->
+                            hourText = raw.filter { it.isDigit() }.take(2)
+                            errorText = null
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    Text(
+                        text = ":",
+                        color = c.text,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .padding(horizontal = 6.dp)
+                            .padding(bottom = 15.dp)
+                    )
+
+                    TimeDigitBox(
+                        value = minuteText,
+                        label = "MIN",
+                        focused = minFocused,
+                        imeAction = ImeAction.Done,
+                        keyboardActions = KeyboardActions(
+                            onDone = { submitTime() }
+                        ),
+                        onFocusChange = { minFocused = it },
+                        onValueChange = { raw ->
+                            minuteText = raw.filter { it.isDigit() }.take(2)
+                            errorText = null
+                        },
+                        modifier = Modifier.weight(1f),
+                        fieldModifier = Modifier.focusRequester(minuteFocusRequester)
+                    )
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    Column(
+                        modifier = Modifier
+                            .padding(bottom = 15.dp)
+                            .width(48.dp)
+                            .height(52.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(c.bg)
+                            .border(1.dp, c.line, RoundedCornerShape(10.dp))
+                            .padding(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        PeriodChip(
+                            label = "AM",
+                            selected = !isPm,
+                            onClick = {
+                                doVibrate(context)
+                                isPm = false
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        PeriodChip(
+                            label = "PM",
+                            selected = isPm,
+                            onClick = {
+                                doVibrate(context)
+                                isPm = true
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                if (errorText != null) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = errorText!!,
+                        color = c.coral,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Button(
+                        onClick = onDismiss,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = c.surface2,
+                            contentColor = c.muted
+                        ),
+                        border = BorderStroke(1.dp, c.line),
+                        shape = RoundedCornerShape(9.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(32.dp)
+                    ) {
+                        Text("Cancel", fontSize = 11.5.sp, maxLines = 1)
+                    }
+
+                    Button(
+                        onClick = { submitTime() },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = c.accent,
+                            contentColor = c.onAccent
+                        ),
+                        shape = RoundedCornerShape(9.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .weight(1.15f)
+                            .height(32.dp)
+                    ) {
+                        Text("Set", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun StepperBox(label: String, value: String, onUp: () -> Unit, onDown: () -> Unit) {
+private fun TimeDigitBox(
+    value: String,
+    label: String,
+    focused: Boolean,
+    imeAction: ImeAction,
+    keyboardActions: KeyboardActions,
+    onFocusChange: (Boolean) -> Unit,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    fieldModifier: Modifier = Modifier
+) {
     val c = AppThemePalette
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            "▲",
-            color = c.accent,
-            fontSize = 16.sp,
-            modifier = Modifier
-                .clickable(onClick = onUp)
-                .padding(horizontal = 14.dp, vertical = 4.dp)
-        )
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
         Box(
             modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(c.surface2)
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+                .background(if (focused) iconTintBg(c.accent, c.isDark) else c.bg)
+                .border(
+                    width = if (focused) 1.5.dp else 1.dp,
+                    color = if (focused) c.accent else c.line,
+                    shape = RoundedCornerShape(12.dp)
+                ),
             contentAlignment = Alignment.Center
         ) {
-            Text(value, color = c.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = TextStyle(
+                    color = if (focused) c.accent else c.text,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                ),
+                cursorBrush = SolidColor(c.accent),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Number,
+                    imeAction = imeAction
+                ),
+                keyboardActions = keyboardActions,
+                modifier = fieldModifier
+                    .fillMaxWidth()
+                    .onFocusChanged { onFocusChange(it.isFocused) }
+            )
         }
+        Spacer(modifier = Modifier.height(3.dp))
         Text(
-            "▼",
-            color = c.accent,
-            fontSize = 16.sp,
-            modifier = Modifier
-                .clickable(onClick = onDown)
-                .padding(horizontal = 14.dp, vertical = 4.dp)
+            text = label,
+            color = c.muted,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.5.sp
         )
-        Text(label, color = c.muted, fontSize = 10.sp)
+    }
+}
+
+@Composable
+private fun PeriodChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val c = AppThemePalette
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (selected) c.accent else Color.Transparent)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            color = if (selected) c.onAccent else c.muted,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold
+        )
     }
 }

@@ -158,24 +158,32 @@ fun HomeScreen(
         // SIM Slot Selection
         CallFreezeSectionTitle("Target SIM")
         CallFreezeGroupCard {
+            val sim1Present = simInfos.getOrNull(0)?.isPresent ?: true
+            val sim2Present = simInfos.getOrNull(1)?.isPresent ?: true
             Row(
                 modifier = Modifier.fillMaxWidth().padding(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 SimSlotMode.entries.forEach { mode ->
-                    val selected = selectedSimMode == mode
+                    val isEnabled = when (mode) {
+                        SimSlotMode.SIM_1 -> sim1Present
+                        SimSlotMode.SIM_2 -> sim2Present
+                        SimSlotMode.BOTH -> sim1Present && sim2Present
+                    }
+                    val selected = isEnabled && selectedSimMode == mode
                     val sub = when (mode) {
-                        SimSlotMode.SIM_1 -> simInfos.getOrNull(0)?.label ?: "Slot 1"
-                        SimSlotMode.SIM_2 -> simInfos.getOrNull(1)?.label ?: "Slot 2"
-                        SimSlotMode.BOTH -> "All SIMs"
+                        SimSlotMode.SIM_1 -> if (sim1Present) (simInfos.getOrNull(0)?.label ?: "Slot 1") else "No SIM"
+                        SimSlotMode.SIM_2 -> if (sim2Present) (simInfos.getOrNull(1)?.label ?: "Slot 2") else "No SIM"
+                        SimSlotMode.BOTH -> if (isEnabled) "All SIMs" else "2 SIMs req."
                     }
                     Box(
                         modifier = Modifier
                             .weight(1f)
+                            .alpha(if (isEnabled) 1f else 0.40f)
                             .clip(RoundedCornerShape(14.dp))
                             .background(if (selected) c.pillActive else c.surface2)
                             .border(1.2.dp, if (selected) c.accent else Color.Transparent, RoundedCornerShape(14.dp))
-                            .clickable {
+                            .clickable(enabled = isEnabled) {
                                 doVibrate(context, 24L)
                                 onSelectSimMode(mode)
                             }
@@ -192,7 +200,7 @@ fun HomeScreen(
                             Spacer(Modifier.height(3.dp))
                             Text(
                                 mode.label,
-                                color = if (selected) c.accent else c.text,
+                                color = if (selected) c.accent else if (isEnabled) c.text else c.muted,
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1
