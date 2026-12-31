@@ -89,14 +89,19 @@ class BootReceiver : BroadcastReceiver() {
         val pi = PendingIntent.getActivity(
             context,
             309,
-            Intent(context, MainActivity::class.java),
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val notif = NotificationCompat.Builder(context, FreezeMonitorService.CHANNEL_ID)
+        val notif = NotificationCompat.Builder(context, FreezeMonitorService.ALERTS_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_callfreeze_logo_mono)
-            .setContentTitle("Phone restarted while CallFreeze was ON")
-            .setContentText("Start Shizuku and open CallFreeze to restore or re-apply safely.")
+            .setColor(0xFF0EA5E9.toInt())
+            .setContentTitle("CallFreeze was ON")
+            .setContentText("Tap to restore network safely")
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
             .setContentIntent(pi)
             .build()
         try { nm.notify(3009, notif) } catch (_: SecurityException) {}

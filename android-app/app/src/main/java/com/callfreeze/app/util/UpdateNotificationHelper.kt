@@ -58,9 +58,11 @@ object UpdateNotificationHelper {
         )
         val notif = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_callfreeze_logo_mono)
-            .setContentTitle("CallFreeze $version available")
-            .setContentText("Tap to open CallFreeze and install the update.")
+            .setColor(0xFF0EA5E9.toInt())
+            .setContentTitle("CallFreeze $version")
+            .setContentText("Tap to update")
             .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
             .setContentIntent(pi)
             .build()
         try {

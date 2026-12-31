@@ -62,6 +62,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.callfreeze.app.service.FreezeMonitorService
 import com.callfreeze.app.shizuku.ShizukuManager
 import com.callfreeze.app.shizuku.ShizukuPermissionRequestResult
 import com.sachinmandawi.themes.AppThemePalette
@@ -140,6 +141,9 @@ fun PermissionsScreen(
 
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         notifAllowed = areNotificationsEnabledCompat(context)
+        if (notifAllowed) {
+            FreezeMonitorService.stopIfNotNeeded(context)
+        }
         val elapsed = SystemClock.elapsedRealtime() - notifRequestStartedAt
         if (!granted && !notifAllowed && elapsed < 350L) {
             try {
@@ -177,8 +181,12 @@ fun PermissionsScreen(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                val hadNotif = notifAllowed
                 batteryAllowed = isIgnoringBatteryOptimizationsCompat(context)
                 notifAllowed = areNotificationsEnabledCompat(context)
+                if (!hadNotif && notifAllowed) {
+                    FreezeMonitorService.stopIfNotNeeded(context)
+                }
                 exactAlarmAllowed = canScheduleExactAlarmsCompat(context)
                 shizukuInstalled = ShizukuManager.isShizukuInstalled(context)
                 latestRefresh()

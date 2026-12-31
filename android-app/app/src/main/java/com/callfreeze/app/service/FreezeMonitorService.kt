@@ -32,8 +32,9 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * Lightweight foreground monitor service for:
- * - Active CallFreeze persistent status notification with 1-tap Restore
+ * Persistent foreground monitor service for:
+ * - Active CallFreeze status notification with 1-tap Restore (immediate on Android 12+,
+ *   silent visible channel on HyperOS, auto-repost if swiped while calls are frozen)
  * - Per-App Auto Freeze (polls foreground package while screen is ON)
  * - DND Sync (reacts to ACTION_INTERRUPTION_FILTER_CHANGED)
  */
@@ -44,6 +45,7 @@ class FreezeMonitorService : Service() {
     private var receiversRegistered = false
     private var lastStartId: Int = 0
     private var lastSeenAppPackage: String? = null
+    private var restoreFailed = false
 
     private val resumedRegex = Regex("(?:topResumedActivity|mResumedActivity)[^{]*\\{[^\\s]+\\s+[^\\s]+\\s+([^/\\s]+)/")
 
@@ -74,18 +76,28 @@ class FreezeMonitorService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStartId = startId
+        ensureChannel(this)
+        if (intent?.action != ACTION_RESTORE_NOW) {
+            restoreFailed = false
+        }
         startForegroundCompat(buildNotification())
 
         when (intent?.action) {
             ACTION_RESTORE_NOW -> {
                 scope.launch {
-                    CallFreezeController.restore(applicationContext, reason = FreezeReason.MANUAL)
-                    updateNotification()
-                    stopIfNotNeededInternal(startId)
+                    val res = CallFreezeController.restore(applicationContext, reason = FreezeReason.MANUAL)
+                    restoreFailed = res.isFailure
+                    if (res.isSuccess) {
+                        updateNotification()
+                        stopIfNotNeededInternal(startId)
+                    } else {
+                        AppLogger.w("MonitorService", "Notification restore failed: ${res.exceptionOrNull()?.message}")
+                        updateNotification()
+                    }
                 }
-                return START_NOT_STICKY
+                return START_STICKY
             }
-            ACTION_REFRESH -> {
+            ACTION_REFRESH, ACTION_REPOST -> {
                 updateNotification()
             }
         }
@@ -97,6 +109,15 @@ class FreezeMonitorService : Service() {
 
         ensureAppRulePolling()
         return START_STICKY
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (shouldStayAlive(applicationContext)) {
+            ensureChannel(applicationContext)
+            updateNotification()
+            start(applicationContext, ACTION_REPOST)
+        }
+        super.onTaskRemoved(rootIntent)
     }
 
     private fun registerReceivers() {
@@ -125,12 +146,18 @@ class FreezeMonitorService : Service() {
         scope.launch {
             val snap = FreezePrefs.getSnapshot(applicationContext)
             if (isDndOn && snap == null) {
-                CallFreezeController.freeze(applicationContext, reason = FreezeReason.DND_SYNC)
-                updateNotification()
+                val res = CallFreezeController.freeze(applicationContext, reason = FreezeReason.DND_SYNC)
+                if (res.isSuccess) {
+                    restoreFailed = false
+                    updateNotification()
+                }
             } else if (!isDndOn && snap?.reason == FreezeReason.DND_SYNC.name) {
-                CallFreezeController.restore(applicationContext, reason = FreezeReason.DND_SYNC)
-                updateNotification()
-                stopIfNotNeededInternal(lastStartId)
+                val res = CallFreezeController.restore(applicationContext, reason = FreezeReason.DND_SYNC)
+                if (res.isSuccess) {
+                    restoreFailed = false
+                    updateNotification()
+                    stopIfNotNeededInternal(lastStartId)
+                }
             }
         }
     }
@@ -166,6 +193,7 @@ class FreezeMonitorService : Service() {
                         val freezeRes = CallFreezeController.freeze(applicationContext, reason = FreezeReason.APP_RULE)
                         if (freezeRes.isSuccess) {
                             lastSeenAppPackage = fgPkg
+                            restoreFailed = false
                             updateNotification()
                         }
                     } else if (!shouldFreeze && fgPkg != packageName && snap?.reason == FreezeReason.APP_RULE.name) {
@@ -173,6 +201,7 @@ class FreezeMonitorService : Service() {
                         val restoreRes = CallFreezeController.restore(applicationContext, reason = FreezeReason.APP_RULE)
                         if (restoreRes.isSuccess) {
                             lastSeenAppPackage = fgPkg
+                            restoreFailed = false
                             updateNotification()
                         }
                     } else {
@@ -199,10 +228,14 @@ class FreezeMonitorService : Service() {
     }
 
     private fun startForegroundCompat(notification: Notification) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else {
-            startForeground(NOTIF_ID, notification)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(NOTIF_ID, notification)
+            }
+        } catch (t: Throwable) {
+            AppLogger.w("MonitorService", "startForeground failed", t)
         }
     }
 
@@ -226,17 +259,46 @@ class FreezeMonitorService : Service() {
 
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_callfreeze_logo_mono)
+            .setColor(BRAND_COLOR)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setShowWhen(false)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(openIntent)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+
+        // Auto-repost if swiped away on Android 14/15/HyperOS while CallFreeze is active or monitoring.
+        if (shouldStayAlive(applicationContext)) {
+            val repostIntent = Intent(this, FreezeMonitorService::class.java).apply { action = ACTION_REPOST }
+            val repostPi = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                PendingIntent.getForegroundService(
+                    this, 303, repostIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            } else {
+                PendingIntent.getService(
+                    this, 303, repostIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            }
+            builder.setDeleteIntent(repostPi)
+        }
 
         if (snap != null) {
             val slotsLabel = snap.activeSlots.joinToString(" & ") { "SIM ${it + 1}" }.ifBlank { "SIM" }
-            val modeLabel = if (snap.keep5gNr) "5G NR + LTE" else "LTE+ data"
-            builder
-                .setContentTitle("Calls Frozen · $slotsLabel")
-                .setContentText("Callers hear unavailable · $modeLabel active")
+            val modeLabel = if (snap.keep5gNr) "5G + LTE" else "LTE+"
+            if (restoreFailed) {
+                builder
+                    .setContentTitle("Restore failed · $slotsLabel")
+                    .setContentText("Tap to open CallFreeze")
+            } else {
+                builder
+                    .setContentTitle("Calls Frozen · $slotsLabel")
+                    .setContentText("Data ON ($modeLabel)")
+            }
 
             val restoreIntent = Intent(this, FreezeMonitorService::class.java).apply { action = ACTION_RESTORE_NOW }
             val restorePi = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -250,15 +312,21 @@ class FreezeMonitorService : Service() {
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
             }
-            builder.addAction(R.drawable.ic_callfreeze_logo_mono, "Restore Calls", restorePi)
+            builder.addAction(
+                R.drawable.ic_callfreeze_logo_mono,
+                if (restoreFailed) "Retry" else "Restore",
+                restorePi
+            )
         } else {
             val reasons = buildList {
-                if (FreezePrefs.isAppRulesEnabled(applicationContext)) add("App Rules")
+                if (FreezePrefs.isAppRulesEnabled(applicationContext) && FreezePrefs.getAppRulesPackages(applicationContext).isNotEmpty()) {
+                    add("App Rules")
+                }
                 if (FreezePrefs.isDndSyncEnabled(applicationContext)) add("DND Sync")
-            }.joinToString(" + ").ifEmpty { "Ready" }
+            }.joinToString(" · ").ifEmpty { "Ready" }
             builder
-                .setContentTitle("CallFreeze monitoring")
-                .setContentText("Watching: $reasons")
+                .setContentTitle("Auto-Freeze Active")
+                .setContentText(reasons)
         }
         return builder.build()
     }
@@ -271,10 +339,14 @@ class FreezeMonitorService : Service() {
     }
 
     companion object {
-        const val CHANNEL_ID = "callfreeze_monitor"
+        const val CHANNEL_ID = "callfreeze_status_v2"
+        const val ALERTS_CHANNEL_ID = "callfreeze_alerts"
+        private const val LEGACY_CHANNEL_ID = "callfreeze_monitor"
+        private const val BRAND_COLOR = 0xFF0EA5E9.toInt()
         const val NOTIF_ID = 3001
         const val ACTION_RESTORE_NOW = "com.callfreeze.app.action.RESTORE_NOW"
         const val ACTION_REFRESH = "com.callfreeze.app.action.REFRESH_MONITOR"
+        const val ACTION_REPOST = "com.callfreeze.app.action.REPOST_MONITOR"
 
         fun shouldStayAlive(context: Context): Boolean =
             FreezePrefs.getSnapshot(context) != null ||
@@ -283,10 +355,24 @@ class FreezeMonitorService : Service() {
 
         fun ensureChannel(context: Context) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            runCatching { nm.deleteNotificationChannel(LEGACY_CHANNEL_ID) }
             if (nm.getNotificationChannel(CHANNEL_ID) == null) {
                 nm.createNotificationChannel(
-                    NotificationChannel(CHANNEL_ID, "CallFreeze Status", NotificationManager.IMPORTANCE_LOW).apply {
-                        description = "Shows active CallFreeze status and quick Restore control"
+                    NotificationChannel(CHANNEL_ID, "CallFreeze Status", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                        description = "Active CallFreeze status & quick Restore button"
+                        setSound(null, null)
+                        enableVibration(false)
+                        setShowBadge(false)
+                        lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                    }
+                )
+            }
+            if (nm.getNotificationChannel(ALERTS_CHANNEL_ID) == null) {
+                nm.createNotificationChannel(
+                    NotificationChannel(ALERTS_CHANNEL_ID, "CallFreeze Alerts", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                        description = "Reboot restore alerts"
+                        setShowBadge(true)
+                        lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                     }
                 )
             }
