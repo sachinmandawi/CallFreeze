@@ -362,6 +362,8 @@ private fun CallFreezeRoot(
             .statusBarsPadding()
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
+            val unlockedThemeCount = remember(unlockedIds) { ThemeUnlockRules.unlockedCatalogCount(unlockedIds) }
+            val totalThemeCount = remember { ThemeCatalog.all.size }
             // CleanBar-style header with top-right Rewarded Themes pill
             Row(
                 modifier = Modifier
@@ -374,8 +376,6 @@ private fun CallFreezeRoot(
                     Text("Call", color = c.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.45).sp)
                     Text("Freeze", color = c.accent, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.45).sp)
                 }
-                val unlockedThemeCount = remember(unlockedIds) { ThemeUnlockRules.unlockedCatalogCount(unlockedIds) }
-                val totalThemeCount = remember { ThemeCatalog.all.size }
                 val allUnlocked = unlockedThemeCount >= totalThemeCount
                 Row(
                     modifier = Modifier
@@ -536,6 +536,8 @@ private fun CallFreezeRoot(
                         preferRoot = preferRoot,
                         rebootReapply = rebootReapply,
                         backendLabel = uiState.backendLabel,
+                        unlockedThemeCount = unlockedThemeCount,
+                        totalThemeCount = totalThemeCount,
                         isCheckingUpdate = checkingUpdate,
                         onTogglePreferRoot = {
                             preferRoot = it
