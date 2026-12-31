@@ -1,5 +1,6 @@
 package com.callfreeze.app.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,8 +44,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -66,6 +71,8 @@ import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.random.Random
 
 @Composable
 fun HomeScreen(
@@ -315,9 +322,11 @@ private fun FreezeHeroCard(
     val pressed by interaction.collectIsPressedAsState()
     val latestPressed by rememberUpdatedState(pressed)
 
-    // Frame-clock driven pulse so it animates smoothly even when system animation scale is 0.
+    // Frame-clock driven pulse & snowfall so it animates smoothly even when system animation scale is 0.
     var pulsePhase by remember { mutableFloatStateOf(0f) }
     var pressScale by remember { mutableFloatStateOf(1f) }
+    var snowTimeSec by remember { mutableFloatStateOf(0f) }
+    val snowParticles = remember { createSnowParticles() }
     LaunchedEffect(lifecycleOwner, active, uiState.isBusy) {
         if (uiState.isBusy) {
             pulsePhase = 0f
@@ -331,9 +340,12 @@ private fun FreezeHeroCard(
                 withFrameNanos { nowNs ->
                     if (lastNs != 0L) {
                         val dtNs = (nowNs - lastNs).coerceIn(0L, 100_000_000L)
-                        pulsePhase = (pulsePhase + dtNs / periodNs) % 1f
-                        val target = if (latestPressed) 0.91f else 1f
                         val dtSec = dtNs / 1_000_000_000f
+                        pulsePhase = (pulsePhase + dtNs / periodNs) % 1f
+                        if (active) {
+                            snowTimeSec += dtSec
+                        }
+                        val target = if (latestPressed) 0.91f else 1f
                         val lerpFactor = (dtSec * 16f).coerceIn(0f, 1f)
                         pressScale += (target - pressScale) * lerpFactor
                     }
@@ -351,15 +363,25 @@ private fun FreezeHeroCard(
     val titleColor = if (active) Color.White else c.text
     val subColor = if (active) Color(0xFFCBD5E1) else c.muted
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(26.dp))
             .background(bgBrush)
             .border(1.dp, if (active) Color(0x4034D399) else c.lineSoft, RoundedCornerShape(26.dp))
-            .padding(horizontal = 18.dp, vertical = 22.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        if (active) {
+            Canvas(modifier = Modifier.matchParentSize()) {
+                drawSnowfall(particles = snowParticles, timeSec = snowTimeSec)
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
         Box(modifier = Modifier.size(134.dp), contentAlignment = Alignment.Center) {
             if (!uiState.isBusy) {
                 Box(
@@ -523,6 +545,76 @@ private fun FreezeHeroCard(
                     .background(if (active) Color(0x33EF4444) else iconTintBg(c.coral, c.isDark))
                     .padding(horizontal = 10.dp, vertical = 6.dp)
             )
+        }
+        }
+    }
+}
+
+private data class SnowParticle(
+    val xNorm: Float,
+    val yNormStart: Float,
+    val radiusDp: Float,
+    val speedNormPerSec: Float,
+    val swayAmpDp: Float,
+    val swayFreq: Float,
+    val swayPhase: Float,
+    val baseRotDeg: Float,
+    val rotDegPerSec: Float,
+    val alpha: Float,
+    val isCrystal: Boolean,
+    val color: Color
+)
+
+private fun createSnowParticles(): List<SnowParticle> {
+    val rng = Random(42)
+    return List(30) { idx ->
+        val isCrystal = idx < 8
+        SnowParticle(
+            xNorm = rng.nextFloat(),
+            yNormStart = rng.nextFloat() * 1.12f,
+            radiusDp = if (isCrystal) 4.8f + rng.nextFloat() * 3.4f else 1.5f + rng.nextFloat() * 2.6f,
+            speedNormPerSec = if (isCrystal) 0.055f + rng.nextFloat() * 0.04f else 0.065f + rng.nextFloat() * 0.075f,
+            swayAmpDp = if (isCrystal) 9f + rng.nextFloat() * 8f else 5f + rng.nextFloat() * 9f,
+            swayFreq = 0.55f + rng.nextFloat() * 0.9f,
+            swayPhase = rng.nextFloat() * (2f * PI.toFloat()),
+            baseRotDeg = rng.nextFloat() * 180f,
+            rotDegPerSec = (rng.nextFloat() - 0.5f) * 38f,
+            alpha = if (isCrystal) 0.34f + rng.nextFloat() * 0.24f else 0.28f + rng.nextFloat() * 0.40f,
+            isCrystal = isCrystal,
+            color = if (rng.nextBoolean()) Color(0xFFE0F2FE) else Color.White
+        )
+    }
+}
+
+private fun DrawScope.drawSnowfall(particles: List<SnowParticle>, timeSec: Float) {
+    val w = size.width
+    val h = size.height
+    if (w <= 0f || h <= 0f) return
+    val d = density
+    particles.forEach { p ->
+        val wrappedY = ((p.yNormStart + timeSec * p.speedNormPerSec) % 1.12f) - 0.06f
+        val y = wrappedY * h
+        val x = p.xNorm * w + sin(timeSec * p.swayFreq + p.swayPhase) * (p.swayAmpDp * d)
+        val r = p.radiusDp * d
+        val c = p.color.copy(alpha = p.alpha)
+        if (p.isCrystal) {
+            val rot = p.baseRotDeg + timeSec * p.rotDegPerSec
+            val stroke = (1.15f * d).coerceAtLeast(1f)
+            withTransform({
+                translate(left = x, top = y)
+                rotate(degrees = rot, pivot = Offset.Zero)
+            }) {
+                for (arm in 0 until 6) {
+                    val angle = arm * 60f
+                    withTransform({ rotate(degrees = angle, pivot = Offset.Zero) }) {
+                        drawLine(c, Offset.Zero, Offset(0f, -r), strokeWidth = stroke, cap = StrokeCap.Round)
+                        drawLine(c, Offset(0f, -r * 0.58f), Offset(-r * 0.26f, -r * 0.80f), strokeWidth = stroke, cap = StrokeCap.Round)
+                        drawLine(c, Offset(0f, -r * 0.58f), Offset(r * 0.26f, -r * 0.80f), strokeWidth = stroke, cap = StrokeCap.Round)
+                    }
+                }
+            }
+        } else {
+            drawCircle(color = c, radius = r, center = Offset(x, y))
         }
     }
 }
