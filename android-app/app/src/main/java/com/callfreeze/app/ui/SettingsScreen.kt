@@ -203,7 +203,7 @@ fun SettingsScreen(
                 title = "Privacy Policy",
                 subtitle = "Ads, consent & local data",
                 showChevron = true,
-                onClick = { openExternalUrl(context, "${UpdateChecker.REPO_URL}/blob/main/PRIVACY.md") }
+                onClick = { openExternalUrl(context, "https://sachinmandawi.github.io/callfreeze-privacy/") }
             )
         }
         Spacer(Modifier.navigationBarsPadding().height(92.dp))
