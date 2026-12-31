@@ -169,7 +169,7 @@ fun SettingsScreen(
                 iconBg = iconTintBg(c.cyan, c.isDark),
                 iconTint = c.cyan,
                 title = if (isCheckingUpdate) "Checking…" else "Check Updates",
-                subtitle = if (BuildConfig.USING_TEST_ADS) "Test ads active" else "GitHub Releases",
+                subtitle = "GitHub Releases",
                 badgeText = "v${BuildConfig.VERSION_NAME}",
                 badgeTint = c.cyan,
                 showChevron = true,

@@ -10,29 +10,26 @@ CallFreeze is a CleanBar-style Android utility powered by **Shizuku** (non-root)
 
 ## Features
 - **1-Tap Freeze & Exact Restore:** Records your exact original network masks, settings, and any disabled IMS packages before applying. Restoring puts everything back — even after switching presets or rebooting.
-- **Dual SIM Control:** Freeze `SIM 1`, `SIM 2`, or `Both`.
+- **Dual-SIM & Single-SIM Detection:** Freeze `SIM 1`, `SIM 2`, or `Both` — empty SIM slots automatically disable cleanly.
 - **Per-App Auto Freeze:** Automatically freeze calls when selected apps open (BGMI, Free Fire, YouTube, study apps) and restore on exit.
 - **DND Sync:** Automatically freeze calls when Do Not Disturb turns ON.
-- **Daily Schedule & Auto-Off Timer:** Same-day and overnight schedules plus 15m–4h auto-off timers.
+- **Daily Schedule & Auto-Off Timer:** Same-day and overnight schedules with modern HR:MIN picker plus 15m–4h auto-off timers.
 - **Experimental 5G NR Keep-Alive:** Optional `LTE + LTE_CA + NR` mask (`11000001000000000000`) alongside the safe default `LTE + LTE_CA` mask (`01000001000000000000`).
-- **Quick Settings Tile & Persistent Notification:** One-tap freeze/restore control.
-- **Device-Safe Presets:** Automatically detects Xiaomi HyperOS/MIUI (never disables persistent `com.mediatek.ims`), Samsung One UI (never disables `com.sec.imsservice`), Stock/Pixel, OnePlus, vivo, and Android 9–11.
-- **CleanBar Theme Engine & Opt-In Rewarded Unlocks:** Zero banners, zero interstitials, zero startup popups. Sakura Light is free; additional themes unlock permanently with one optional rewarded ad.
-- **In-App GitHub Releases Updater** & live **Shell Command Log / Diagnostic Report**.
+- **Quick Settings Tile & HyperOS-Resilient Notification:** One-tap freeze/restore control with instant silent status visibility.
+- **Device-Safe Presets:** Automatically detects Xiaomi HyperOS/MIUI (never disables persistent `com.mediatek.ims`), Samsung One UI (never disables `com.sec.imsservice`), Stock/Pixel, OnePlus/realme, vivo/iQOO, and Android 9–11 — clean brand logos, checkmark selection.
+- **CleanBar UI & 44 Themes:** Floating Glass bottom navigation, animated Hero button with snowfall effect while frozen, tap-only haptic feedback, and opt-in rewarded ad unlocks (zero banners, zero interstitials, zero startup popups).
+- **In-App GitHub Releases Updater** & live **Logs / Diagnostic Report**.
 
 ## Build & CI Secrets
-The repository builds cleanly via GitHub Actions (`.github/workflows/android-build.yml`). No keystores or real AdMob credentials are committed.
+The repository builds cleanly via GitHub Actions (`.github/workflows/android-build.yml`). No keystores or AdMob App/Unit IDs are committed in source control.
 
-Optional GitHub Actions Secrets:
+GitHub Actions Secrets:
 - `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` — signs release & debug APKs (v1/v2/v3).
-- `CALLFREEZE_ADMOB_APP_ID`, `CALLFREEZE_REWARDED_UNIT_ID` — replaces the default Google test AdMob IDs in release builds.
+- `CALLFREEZE_ADMOB_APP_ID`, `CALLFREEZE_REWARDED_UNIT_ID` — injects production AdMob IDs in release builds (debug builds always use Google test IDs).
 
 ## Privacy & AdMob
-- [Privacy Policy](PRIVACY.md) — discloses optional AdMob rewarded ads, UMP consent (`Ad Privacy`), `AD_ID`, GitHub update checks, and local-only storage.
-- For production AdMob verification, set `CALLFREEZE_ADMOB_APP_ID` and `CALLFREEZE_REWARDED_UNIT_ID` in GitHub Actions Secrets, and host an `app-ads.txt` file at the root of the developer website linked in your AdMob/store listing:
-  ```text
-  google.com, pub-XXXXXXXXXXXXXXXX, DIRECT, f08c47fec0942fa0
-  ```
+- [Privacy Policy](PRIVACY.md) — discloses Google AdMob opt-in rewarded ads, UMP consent (`Ad Privacy`), `AD_ID`, data retention, GitHub update checks, and local-only storage.
+- [`app-ads.txt`](app-ads.txt) — authorized seller record (`google.com, pub-5003266731020231, DIRECT, f08c47fec0942fa0`). Host this file at the root of the developer website URL listed in your store/AdMob profile (e.g., `https://<your-domain>/app-ads.txt`) for AdMob verification.
 
 ## Notes
 - While CallFreeze is active, normal cellular calls and SMS fallback are blocked; emergency call behavior depends on your carrier and firmware.

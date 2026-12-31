@@ -13,7 +13,7 @@ CallFreeze respects your privacy. This policy explains what stays on your device
 - **Device Backups:** Only theme preferences (`app_theme_prefs.xml`) and unlocked themes (`callfreeze_theme_unlocks.xml`) are included in Android cloud backup / device transfer. Active network snapshots are never backed up.
 
 ## 2. Advertising (Google AdMob) & Consent (UMP)
-CallFreeze uses **Google AdMob** solely for **optional, user-initiated rewarded ads** to permanently unlock extra themes. There are **no banner ads**, **no automatic interstitial ads**, and **no startup ad popups**.
+CallFreeze uses **Google AdMob** (Publisher ID: `pub-5003266731020231`, Google LLC) solely for **optional, user-initiated rewarded ads** to permanently unlock extra themes. There are **no banner ads**, **no automatic interstitial ads**, and **no startup ad popups**.
 
 When you consent and choose to load or watch a rewarded ad, Google Mobile Ads SDK may collect and process:
 - Android **Advertising ID (`AD_ID`)**
@@ -41,9 +41,14 @@ CallFreeze checks GitHub Releases (`https://api.github.com/repos/sachinmandawi/C
 - `VIBRATE` — tap feedback on the main Freeze button.
 - `REQUEST_INSTALL_PACKAGES` — optional in-app installation of verified GitHub Releases APKs.
 
-## 5. Children's Privacy
+## 5. Data Retention, Deletion & Security
+- All app settings, snapshots, rules, theme unlocks, and logs stay locally on your device. Clearing app storage or uninstalling CallFreeze permanently deletes all local data.
+- Network requests (Google Mobile Ads / UMP and GitHub Releases update checks) use encrypted **HTTPS**.
+- For advertising data processed by Google, retention and deletion follow Google's policies and can be managed via **Settings → Privacy → Ad Privacy** (where required) or **Android Settings → Privacy / Google → Ads**.
+
+## 6. Children's Privacy
 CallFreeze is a system utility not directed to children under 13, and does not knowingly collect personal information from children.
 
-## 6. Changes & Contact
+## 7. Changes & Contact
 Updates to this policy will be posted in this repository with an updated effective date.  
 Questions or privacy requests: [GitHub Issues](https://github.com/sachinmandawi/CallFreeze/issues).
