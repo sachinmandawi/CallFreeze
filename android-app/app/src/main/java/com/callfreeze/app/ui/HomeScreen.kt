@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,8 +29,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AirplanemodeActive
 import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.PhoneDisabled
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shield
@@ -75,7 +72,7 @@ fun HomeScreen(
     timerMinutes: Int,
     keep5gNr: Boolean,
     carrierOverride: Boolean,
-    presetTitle: String,
+    @Suppress("UNUSED_PARAMETER") presetTitle: String,
     onToggleFreeze: () -> Unit,
     onSelectSimMode: (SimSlotMode) -> Unit,
     onSelectTimerMinutes: (Int) -> Unit,
@@ -140,7 +137,7 @@ fun HomeScreen(
             }
         }
 
-        // CleanBar-style Hero Card
+        // Minimal CleanBar-style Hero Card (no top Shizuku / preset pills)
         FreezeHeroCard(
             uiState = uiState,
             elapsedText = elapsedText,
@@ -242,14 +239,14 @@ fun HomeScreen(
             }
         }
 
-        // 5G & Radio Options
-        CallFreezeSectionTitle("Radio & Compatibility")
+        // Combined Radio & Safety card (3 clean rows in 1 card)
+        CallFreezeSectionTitle("Radio & Safety")
         CallFreezeGroupCard {
             CallFreezeSwitchRow(
                 icon = Icons.Rounded.Bolt,
                 iconBg = iconTintBg(c.cyan, c.isDark),
                 iconTint = c.cyan,
-                title = "Keep 5G NR (Experimental)",
+                title = "Keep 5G NR (Beta)",
                 subtitle = "Uses LTE+LTE_CA+NR mask instead of LTE-only",
                 checked = keep5gNr,
                 onCheckedChange = {
@@ -262,41 +259,24 @@ fun HomeScreen(
                 icon = Icons.Rounded.PhoneDisabled,
                 iconBg = iconTintBg(c.amber, c.isDark),
                 iconTint = c.amber,
-                title = "Carrier IMS Override Fallback",
-                subtitle = "Enable only if calls still ring on your carrier",
+                title = "Carrier IMS Override",
+                subtitle = "Fallback if calls still ring on your carrier",
                 checked = carrierOverride,
                 onCheckedChange = {
                     doVibrate(context, 24L)
                     onToggleCarrierOverride(it)
                 }
             )
-        }
-
-        // Snapshot & Engine summary
-        CallFreezeSectionTitle("Safety & Engine")
-        CallFreezeGroupCard {
+            CallFreezeGroupDivider()
             CallFreezeActionRow(
                 icon = Icons.Rounded.Shield,
                 iconBg = iconTintBg(c.mint, c.isDark),
                 iconTint = c.mint,
                 title = "Exact Restore Snapshot",
                 subtitle = if (uiState.isActive) "Saved: ${uiState.savedMaskSummary ?: "Ready"}" else "Auto-saved before every freeze",
-                badgeText = if (uiState.isActive) "Saved" else "Idle",
-                badgeTint = if (uiState.isActive) c.mint else c.muted,
-                showChevron = true,
+                badgeText = if (uiState.isActive) "Saved" else "Ready",
+                badgeTint = c.mint,
                 onClick = onOpenLogs
-            )
-            CallFreezeGroupDivider()
-            CallFreezeActionRow(
-                icon = Icons.Rounded.NetworkCheck,
-                iconBg = iconTintBg(c.accent, c.isDark),
-                iconTint = c.accent,
-                title = "Device Preset",
-                subtitle = presetTitle,
-                badgeText = uiState.backendLabel,
-                badgeTint = if (uiState.backendLabel == "No Access") c.coral else c.mint,
-                showChevron = true,
-                onClick = if (uiState.backendLabel == "No Access") onOpenPermissions else onOpenLogs
             )
         }
 
@@ -390,7 +370,7 @@ private fun FreezeHeroCard(
                         imageVector = Icons.Rounded.AirplanemodeActive,
                         contentDescription = if (active) "Restore calls" else "Freeze calls",
                         tint = if (active) Color.White else c.accent,
-                        modifier = Modifier.size(44.dp)
+                        modifier = Modifier.size(46.dp)
                     )
                 }
             }
@@ -411,25 +391,25 @@ private fun FreezeHeroCard(
         Spacer(Modifier.height(3.dp))
         Text(
             text = when {
-                active -> "Callers hear unavailable · ${if (uiState.keep5gNrActive) "5G NR + LTE" else "LTE+"} data active"
-                uiState.backendLabel == "No Access" -> "Tap to grant Shizuku or Root access"
-                else -> "Tap airplane to freeze calls while keeping data ON"
+                active -> "Callers hear unavailable · ${if (uiState.keep5gNrActive) "5G NR + LTE" else "LTE+"} data alive"
+                uiState.backendLabel == "No Access" -> "Tap airplane to grant Shizuku or Root access"
+                else -> "Tap airplane to freeze calls & keep mobile data ON"
             },
             color = subColor,
             fontSize = 12.5.sp,
             textAlign = TextAlign.Center
         )
 
-        if (active && elapsedText.isNotBlank()) {
-            Spacer(Modifier.height(10.dp))
-            Row(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(Color(0x22FFFFFF))
-                    .padding(horizontal = 12.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(if (active) Color(0x22FFFFFF) else c.surface2)
+                .padding(horizontal = 12.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (active && elapsedText.isNotBlank()) {
                 Icon(Icons.Rounded.Timer, null, tint = Color(0xFF6EE7B7), modifier = Modifier.size(13.dp))
                 val label = buildString {
                     append(uiState.activeReason.label)
@@ -438,6 +418,8 @@ private fun FreezeHeroCard(
                     if (countdownText.isNotBlank()) append(" • Off in ").append(countdownText)
                 }
                 Text(label, color = Color(0xFF6EE7B7), fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+            } else {
+                Text("Exact Restore Ready", color = c.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
         }
 
@@ -453,14 +435,14 @@ private fun FreezeHeroCard(
             )
             HeroMetricTile(
                 label = "Data",
-                value = if (active) (if (uiState.keep5gNrActive) "5G + LTE" else "LTE+ ON") else "ON",
-                valueColor = if (active) Color(0xFF38BDF8) else c.accent,
+                value = if (active) (if (uiState.keep5gNrActive) "5G + LTE" else "LTE+ ON") else "5G / LTE",
+                valueColor = if (active) Color(0xFF38BDF8) else c.cyan,
                 onDark = active,
                 modifier = Modifier.weight(1f)
             )
             HeroMetricTile(
                 label = "Mask",
-                value = if (if (active) uiState.keep5gNrActive else keep5gPreview) "LTE+NR" else "LTE",
+                value = if (if (active) uiState.keep5gNrActive else keep5gPreview) "LTE+NR" else "LTE+",
                 valueColor = if (active) Color(0xFF6EE7B7) else c.text,
                 onDark = active,
                 modifier = Modifier.weight(1f)
