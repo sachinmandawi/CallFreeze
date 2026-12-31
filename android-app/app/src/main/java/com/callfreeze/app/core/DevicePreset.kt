@@ -12,17 +12,17 @@ enum class PresetId(
     val isLegacyAirplaneToggle: Boolean
 ) {
     XIAOMI_HYPEROS(
-        title = "Xiaomi HyperOS / MIUI",
+        title = "Xiaomi HyperOS",
         badge = "Safe",
-        description = "Disables VoLTE IMS and blocks 2G/3G fallback. Never disables persistent com.mediatek.ims.",
+        description = "IMS off + safe mask",
         disablesVendorImsPackage = false,
         usesSamsungSwitches = false,
         isLegacyAirplaneToggle = false
     ),
     STOCK_PIXEL(
-        title = "Stock / Pixel / Nothing",
+        title = "Stock / Pixel",
         badge = "Clean",
-        description = "Standard AOSP Android 12+ IMS disable + allowed network mask.",
+        description = "AOSP Android 12+",
         disablesVendorImsPackage = false,
         usesSamsungSwitches = false,
         isLegacyAirplaneToggle = false
@@ -30,15 +30,15 @@ enum class PresetId(
     SAMSUNG_ONE_UI(
         title = "Samsung One UI",
         badge = "Bootloop Safe",
-        description = "Uses One UI VoLTE switches instead of disabling com.sec.imsservice.",
+        description = "VoLTE switches only",
         disablesVendorImsPackage = false,
         usesSamsungSwitches = true,
         isLegacyAirplaneToggle = false
     ),
     ONEPLUS_OXYGENOS(
-        title = "OnePlus / ColorOS / realme",
+        title = "OnePlus / realme",
         badge = "Strict",
-        description = "Disables IMS plus non-persistent Qualcomm/MediaTek IMS package if safe.",
+        description = "ColorOS & OxygenOS",
         disablesVendorImsPackage = true,
         usesSamsungSwitches = false,
         isLegacyAirplaneToggle = false
@@ -46,23 +46,23 @@ enum class PresetId(
     VIVO_ORIGINOS(
         title = "vivo / iQOO",
         badge = "Strict",
-        description = "Disables IMS plus non-persistent vendor IMS package if safe.",
+        description = "OriginOS & FuntouchOS",
         disablesVendorImsPackage = true,
         usesSamsungSwitches = false,
         isLegacyAirplaneToggle = false
     ),
     UNIVERSAL(
-        title = "Universal (Android 12+)",
+        title = "Universal",
         badge = "Auto",
-        description = "Standard IMS disable + allowed network mask. Only touches non-persistent IMS packages.",
+        description = "Android 12+ generic",
         disablesVendorImsPackage = true,
         usesSamsungSwitches = false,
         isLegacyAirplaneToggle = false
     ),
     LEGACY_ANDROID_9_11(
-        title = "Android 9–11 Legacy",
+        title = "Android 9–11",
         badge = "Legacy",
-        description = "Uses preferred_network_mode=11 (LTE Only) with quick airplane mode cycle.",
+        description = "LTE 11 + airplane cycle",
         disablesVendorImsPackage = false,
         usesSamsungSwitches = false,
         isLegacyAirplaneToggle = true

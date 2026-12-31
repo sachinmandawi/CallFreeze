@@ -38,6 +38,11 @@ object CallFreezeController {
             currentBoot != -1 &&
             snap.bootCount != currentBoot
 
+        val clearedError = if (backend != BackendKind.NONE && _state.value.lastError?.contains("access", ignoreCase = true) == true) {
+            null
+        } else {
+            _state.value.lastError
+        }
         _state.value = FreezeUiState(
             isActive = snap != null,
             isBusy = false,
@@ -49,7 +54,7 @@ object CallFreezeController {
             autoOffAtMillis = FreezePrefs.getAutoOffAtMillis(appCtx),
             savedMaskSummary = snap?.originalMasks?.values?.firstOrNull()?.take(8)?.plus("…"),
             backendLabel = backend.label,
-            lastError = _state.value.lastError,
+            lastError = clearedError,
             needsRebootRestore = rebooted
         )
     }
@@ -75,12 +80,21 @@ object CallFreezeController {
     suspend fun toggle(
         context: Context,
         reason: FreezeReason = FreezeReason.MANUAL
-    ): Result<Boolean> {
+    ): Result<Boolean> = mutex.withLock {
         val snap = FreezePrefs.getSnapshot(context.applicationContext)
-        return if (snap != null) {
-            restore(context, reason = reason).map { false }
+        if (snap != null) {
+            restoreLocked(context, reason = reason).map { false }
         } else {
-            freeze(context, reason = reason).map { true }
+            freezeLocked(
+                context = context,
+                slots = FreezePrefs.getSimSlotMode(context).slots,
+                reason = reason,
+                keep5gNr = FreezePrefs.isKeep5gNr(context),
+                useCarrierOverride = FreezePrefs.isCarrierOverrideEnabled(context),
+                scheduleTimerMinutes = if (reason == FreezeReason.MANUAL || reason == FreezeReason.TILE) {
+                    FreezePrefs.getTimerMinutes(context).takeIf { it > 0 }
+                } else null
+            ).map { true }
         }
     }
 
@@ -94,12 +108,23 @@ object CallFreezeController {
             FreezePrefs.getTimerMinutes(context).takeIf { it > 0 }
         } else null
     ): Result<Unit> = mutex.withLock {
+        freezeLocked(context, slots, reason, keep5gNr, useCarrierOverride, scheduleTimerMinutes)
+    }
+
+    private suspend fun freezeLocked(
+        context: Context,
+        slots: List<Int>,
+        reason: FreezeReason,
+        keep5gNr: Boolean,
+        useCarrierOverride: Boolean,
+        scheduleTimerMinutes: Int?
+    ): Result<Unit> {
         val appCtx = context.applicationContext
         val backend = ShellBackend.resolveBackend(appCtx)
         if (backend == BackendKind.NONE) {
             val msg = "Shizuku or Root access required"
             _state.value = _state.value.copy(isBusy = false, backendLabel = backend.label, lastError = msg)
-            return@withLock Result.failure(IllegalStateException(msg))
+            return Result.failure(IllegalStateException(msg))
         }
 
         _state.value = _state.value.copy(isBusy = true, lastError = null, backendLabel = backend.label)
@@ -219,7 +244,7 @@ object CallFreezeController {
                 FreezePrefs.setSnapshot(appCtx, existingSnap)
                 val msg = lastFailure ?: "Device rejected CallFreeze commands"
                 _state.value = _state.value.copy(isBusy = false, lastError = msg)
-                return@withLock Result.failure(RuntimeException(msg))
+                return Result.failure(RuntimeException(msg))
             }
 
             val finalSnap = earlySnap.copy(
@@ -254,12 +279,19 @@ object CallFreezeController {
         context: Context,
         reason: FreezeReason = FreezeReason.MANUAL
     ): Result<Unit> = mutex.withLock {
+        restoreLocked(context, reason)
+    }
+
+    private suspend fun restoreLocked(
+        context: Context,
+        reason: FreezeReason
+    ): Result<Unit> {
         val appCtx = context.applicationContext
         val backend = ShellBackend.resolveBackend(appCtx)
         if (backend == BackendKind.NONE) {
             val msg = "Shizuku or Root access required to restore"
             _state.value = _state.value.copy(isBusy = false, backendLabel = backend.label, lastError = msg)
-            return@withLock Result.failure(IllegalStateException(msg))
+            return Result.failure(IllegalStateException(msg))
         }
 
         _state.value = _state.value.copy(isBusy = true, lastError = null, backendLabel = backend.label)
@@ -288,9 +320,15 @@ object CallFreezeController {
             }
 
             if (preset.isLegacyAirplaneToggle) {
-                ShellBackend.execute(appCtx, "cmd connectivity airplane-mode enable && cmd connectivity airplane-mode disable", timeoutSeconds = 10L)
+                val r = ShellBackend.execute(appCtx, "cmd connectivity airplane-mode enable && cmd connectivity airplane-mode disable", timeoutSeconds = 10L)
+                if (snap != null && r.isFailure) {
+                    val msg = r.exceptionOrNull()?.message ?: "Restore failed; snapshot kept"
+                    _state.value = _state.value.copy(isBusy = false, lastError = msg)
+                    return Result.failure(RuntimeException(msg))
+                }
             } else {
                 var maskOk = true
+                var anySlotSucceeded = false
                 for (slot in slots) {
                     val origMask = snap?.originalMasks?.get(slot) ?: NetworkMask.FALLBACK_ALL
                     val rMask = ShellBackend.execute(
@@ -298,11 +336,18 @@ object CallFreezeController {
                         "cmd phone set-allowed-network-types-for-users -s $slot $origMask",
                         timeoutSeconds = 8L
                     )
-                    if (rMask.isFailure) maskOk = false
+                    if (rMask.isSuccess) anySlotSucceeded = true else maskOk = false
                     if (snap?.usedCarrierOverrideSlots?.contains(slot) == true || preset.usesSamsungSwitches) {
                         ShellBackend.execute(appCtx, "cmd phone ims clear-ims-service-override -s $slot || true", timeoutSeconds = 6L)
                     }
-                    ShellBackend.execute(appCtx, "cmd phone ims enable -s $slot", timeoutSeconds = 8L)
+                    val rIms = ShellBackend.execute(appCtx, "cmd phone ims enable -s $slot", timeoutSeconds = 8L)
+                    if (rIms.isSuccess) anySlotSucceeded = true
+                }
+                if (snap != null && !anySlotSucceeded) {
+                    val msg = "Could not restore network — snapshot kept safely"
+                    AppLogger.w("Controller", msg)
+                    _state.value = _state.value.copy(isBusy = false, lastError = msg)
+                    return Result.failure(RuntimeException(msg))
                 }
                 if (!maskOk) {
                     AppLogger.w("Controller", "One or more slots returned failure while restoring mask")
@@ -344,12 +389,12 @@ object CallFreezeController {
     private suspend fun isPackageInstalledAndSafeToDisable(context: Context, pkg: String): Boolean {
         val res = ShellBackend.execute(
             context,
-            "dumpsys package $pkg | grep -i -E \"pkgFlags=|installed=true\" | head -n 4",
-            timeoutSeconds = 5L,
+            "dumpsys package $pkg | grep -i -E \"pkgFlags=|installed=true\"",
+            timeoutSeconds = 6L,
             logCommand = false
         ).getOrNull().orEmpty()
-        if (!res.contains("installed=true", ignoreCase = true)) return false
-        if (res.contains("PERSISTENT", ignoreCase = true)) {
+        if (res.isBlank() || !res.contains("installed=true", ignoreCase = true)) return false
+        if (Regex("\\bPERSISTENT\\b", RegexOption.IGNORE_CASE).containsMatchIn(res)) {
             AppLogger.i("Controller", "Skipping $pkg (PERSISTENT system package)")
             return false
         }

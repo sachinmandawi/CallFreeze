@@ -52,12 +52,11 @@ object AppLogger {
     }
 
     private fun log(level: String, tag: String, message: String) {
-        val snapshot = synchronized(lock) {
+        synchronized(lock) {
             if (logQueue.size >= MAX_LOGS) logQueue.pollFirst()
             logQueue.addLast(LogEntry(System.currentTimeMillis(), level, tag, message))
-            logQueue.toList()
+            _logsFlow.value = logQueue.toList()
         }
-        _logsFlow.value = snapshot
         when (level) {
             "DEBUG" -> android.util.Log.d(tag, message)
             "INFO" -> android.util.Log.i(tag, message)
@@ -146,6 +145,7 @@ object AppLogger {
         sb.append("Shizuku Installed: ${ShizukuManager.isShizukuInstalled(context)}\n")
         sb.append("Shizuku Running: ${ShizukuManager.isShizukuAvailable()}\n")
         sb.append("Shizuku Permission: ${ShizukuManager.hasPermission()}\n")
+        sb.append("Shizuku Last Event: ${ShizukuManager.lastPermissionEvent}\n")
         sb.append("Preset: ${FreezePrefs.getEffectivePreset(context).name}\n")
         sb.append("Active Freeze: ${snap != null}\n")
         if (snap != null) {

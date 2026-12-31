@@ -4,7 +4,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.util.LruCache
 import androidx.compose.foundation.Image
@@ -14,6 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,20 +22,24 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DoNotDisturbOn
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -44,7 +48,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,11 +67,12 @@ import com.sachinmandawi.themes.AppThemePalette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Calendar
+import java.util.Locale
 
 data class InstalledAppItem(val packageName: String, val label: String)
 
 private object AppIconCache {
-    val cache = LruCache<String, ImageBitmap>(120)
+    val cache = LruCache<String, ImageBitmap>(180)
 }
 
 @Composable
@@ -82,23 +86,28 @@ fun RulesScreen(
     endHour: Int,
     endMinute: Int,
     scheduleDays: Set<Int>,
+    hasBackendAccess: Boolean,
     onToggleAppRules: (Boolean) -> Unit,
     onTogglePackage: (String) -> Unit,
+    onClearPackages: () -> Unit,
     onToggleDndSync: (Boolean) -> Unit,
     onToggleSchedule: (Boolean) -> Unit,
     onUpdateScheduleTimes: (Int, Int, Int, Int) -> Unit,
-    onToggleScheduleDay: (Int) -> Unit
+    onToggleScheduleDay: (Int) -> Unit,
+    onOpenPermissions: () -> Unit
 ) {
     val context = LocalContext.current
     val appCtx = remember(context) { context.applicationContext }
     val c = AppThemePalette
+    val cardBg = themeCardBg()
 
     var searchQuery by remember { mutableStateOf("") }
     var editingStartTime by remember { mutableStateOf(false) }
     var editingEndTime by remember { mutableStateOf(false) }
+    var apps by remember { mutableStateOf<List<InstalledAppItem>?>(null) }
 
-    val apps by produceState(initialValue = emptyList<InstalledAppItem>(), appCtx) {
-        value = withContext(Dispatchers.IO) {
+    LaunchedEffect(appCtx) {
+        apps = withContext(Dispatchers.IO) {
             try {
                 val pm = appCtx.packageManager
                 val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -106,10 +115,13 @@ fun RulesScreen(
                     .mapNotNull { ri ->
                         val pkg = ri.activityInfo?.packageName ?: return@mapNotNull null
                         if (pkg == appCtx.packageName) return@mapNotNull null
-                        InstalledAppItem(pkg, ri.loadLabel(pm)?.toString().orEmpty().ifBlank { pkg })
+                        InstalledAppItem(
+                            packageName = pkg,
+                            label = ri.loadLabel(pm)?.toString().orEmpty().ifBlank { pkg }
+                        )
                     }
                     .distinctBy { it.packageName }
-                    .sortedWith(compareByDescending<InstalledAppItem> { it.packageName in selectedPackages }.thenBy { it.label.lowercase() })
+                    .sortedBy { it.label.lowercase(Locale.ROOT) }
             } catch (_: Throwable) {
                 emptyList()
             }
@@ -117,157 +129,296 @@ fun RulesScreen(
     }
 
     val filtered = remember(apps, searchQuery, selectedPackages) {
-        val q = searchQuery.trim().lowercase()
-        val list = if (q.isEmpty()) apps else apps.filter { it.label.lowercase().contains(q) || it.packageName.lowercase().contains(q) }
-        list.sortedWith(compareByDescending<InstalledAppItem> { it.packageName in selectedPackages }.thenBy { it.label.lowercase() })
-            .take(80)
+        val loaded = apps ?: return@remember emptyList()
+        val q = searchQuery.trim().lowercase(Locale.ROOT)
+        val matches = if (q.isEmpty()) {
+            loaded
+        } else {
+            loaded.filter {
+                it.label.lowercase(Locale.ROOT).contains(q) ||
+                    it.packageName.lowercase(Locale.ROOT).contains(q)
+            }
+        }
+        matches.sortedWith(
+            compareByDescending<InstalledAppItem> { it.packageName in selectedPackages }
+                .thenBy { it.label.lowercase(Locale.ROOT) }
+        )
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
     ) {
         // Automation toggles
-        CallFreezeSectionTitle("Smart Auto-Freeze")
-        CallFreezeGroupCard {
-            CallFreezeSwitchRow(
-                icon = Icons.Rounded.DoNotDisturbOn,
-                iconBg = iconTintBg(c.violet, c.isDark),
-                iconTint = c.violet,
-                title = "DND Sync",
-                subtitle = "Auto-freeze calls when Do Not Disturb turns ON",
-                checked = dndSyncEnabled,
-                onCheckedChange = {
-                    doVibrate(context, 24L)
-                    onToggleDndSync(it)
-                }
-            )
-            CallFreezeGroupDivider()
-            CallFreezeSwitchRow(
-                icon = Icons.Rounded.Schedule,
-                iconBg = iconTintBg(c.cyan, c.isDark),
-                iconTint = c.cyan,
-                title = "Daily Schedule",
-                subtitle = "${ScheduleLogic.formatTime12Hour(startHour, startMinute)} → ${ScheduleLogic.formatTime12Hour(endHour, endMinute)}",
-                checked = scheduleEnabled,
-                onCheckedChange = {
-                    doVibrate(context, 24L)
-                    onToggleSchedule(it)
-                }
-            )
-            if (scheduleEnabled) {
-                CallFreezeGroupDivider(startPadding = 14.dp)
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    TimeChip(
-                        label = "Start",
-                        value = ScheduleLogic.formatTime12Hour(startHour, startMinute),
-                        onClick = { editingStartTime = true },
-                        modifier = Modifier.weight(1f)
-                    )
-                    TimeChip(
-                        label = "End",
-                        value = ScheduleLogic.formatTime12Hour(endHour, endMinute),
-                        onClick = { editingEndTime = true },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                val days = listOf(
-                    Calendar.SUNDAY to "S",
-                    Calendar.MONDAY to "M",
-                    Calendar.TUESDAY to "T",
-                    Calendar.WEDNESDAY to "W",
-                    Calendar.THURSDAY to "T",
-                    Calendar.FRIDAY to "F",
-                    Calendar.SATURDAY to "S"
+        item(key = "smart_header") {
+            CallFreezeSectionTitle("Smart Auto-Freeze")
+        }
+        item(key = "smart_card") {
+            CallFreezeGroupCard {
+                CallFreezeSwitchRow(
+                    icon = Icons.Rounded.DoNotDisturbOn,
+                    iconBg = iconTintBg(c.violet, c.isDark),
+                    iconTint = c.violet,
+                    title = "DND Sync",
+                    subtitle = "Freeze with DND",
+                    checked = dndSyncEnabled,
+                    onCheckedChange = {
+                        doVibrate(context, 24L)
+                        onToggleDndSync(it)
+                    }
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    days.forEach { (dayInt, letter) ->
-                        val active = dayInt in scheduleDays
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(if (active) c.accent else c.surface2)
-                                .clickable {
-                                    doVibrate(context, 18L)
-                                    onToggleScheduleDay(dayInt)
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                letter,
-                                color = if (active) c.onAccent else c.muted,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                CallFreezeGroupDivider()
+                CallFreezeSwitchRow(
+                    icon = Icons.Rounded.Schedule,
+                    iconBg = iconTintBg(c.cyan, c.isDark),
+                    iconTint = c.cyan,
+                    title = "Daily Schedule",
+                    subtitle = "${ScheduleLogic.formatTime12Hour(startHour, startMinute)} → ${ScheduleLogic.formatTime12Hour(endHour, endMinute)}",
+                    checked = scheduleEnabled,
+                    onCheckedChange = {
+                        doVibrate(context, 24L)
+                        onToggleSchedule(it)
+                    }
+                )
+                if (scheduleEnabled) {
+                    CallFreezeGroupDivider(startPadding = 14.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        TimeChip(
+                            label = "Start",
+                            value = ScheduleLogic.formatTime12Hour(startHour, startMinute),
+                            onClick = { editingStartTime = true },
+                            modifier = Modifier.weight(1f)
+                        )
+                        TimeChip(
+                            label = "End",
+                            value = ScheduleLogic.formatTime12Hour(endHour, endMinute),
+                            onClick = { editingEndTime = true },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    val days = listOf(
+                        Calendar.SUNDAY to "S",
+                        Calendar.MONDAY to "M",
+                        Calendar.TUESDAY to "T",
+                        Calendar.WEDNESDAY to "W",
+                        Calendar.THURSDAY to "T",
+                        Calendar.FRIDAY to "F",
+                        Calendar.SATURDAY to "S"
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        days.forEach { (dayInt, letter) ->
+                            val active = dayInt in scheduleDays
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(if (active) c.accent else c.surface2)
+                                    .clickable {
+                                        doVibrate(context, 18L)
+                                        onToggleScheduleDay(dayInt)
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    letter,
+                                    color = if (active) c.onAccent else c.muted,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                 }
             }
+            Spacer(Modifier.height(12.dp))
         }
 
-        // Per-App Auto Freeze
-        CallFreezeSectionTitle("Per-App Auto Freeze (${selectedPackages.size} selected)")
-        CallFreezeGroupCard {
-            CallFreezeSwitchRow(
-                icon = Icons.Rounded.Apps,
-                iconBg = iconTintBg(c.accent, c.isDark),
-                iconTint = c.accent,
-                title = "Freeze When App Opens",
-                subtitle = "Great for BGMI, Free Fire, YouTube or study apps",
-                checked = appRulesEnabled,
-                onCheckedChange = {
-                    doVibrate(context, 24L)
-                    onToggleAppRules(it)
+        // Per-App Auto Freeze header + Clear chip
+        item(key = "app_rules_header") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "PER-APP FREEZE (${selectedPackages.size})",
+                    color = c.muted,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (selectedPackages.isNotEmpty()) {
+                    Text(
+                        text = "Clear all",
+                        color = c.coral,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable {
+                                doVibrate(context, 18L)
+                                onClearPackages()
+                            }
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
                 }
-            )
-            CallFreezeGroupDivider(startPadding = 14.dp)
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                placeholder = { Text("Search apps…", color = c.muted, fontSize = 13.sp) },
-                leadingIcon = { Icon(Icons.Rounded.Search, null, tint = c.muted, modifier = Modifier.size(18.dp)) },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = c.accent,
-                    unfocusedBorderColor = c.line,
-                    focusedTextColor = c.text,
-                    unfocusedTextColor = c.text
-                ),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)
-            )
-            filtered.forEachIndexed { idx, app ->
-                val checked = app.packageName in selectedPackages
-                AppRuleRow(
-                    app = app,
-                    checked = checked,
-                    onClick = {
-                        doVibrate(context, 18L)
-                        onTogglePackage(app.packageName)
+            }
+        }
+
+        // Top rounded slice of the Per-App card (master toggle + search box)
+        item(key = "app_rules_top") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                    .background(cardBg)
+            ) {
+                CallFreezeSwitchRow(
+                    icon = Icons.Rounded.Apps,
+                    iconBg = iconTintBg(c.accent, c.isDark),
+                    iconTint = c.accent,
+                    title = "App Auto-Freeze",
+                    subtitle = "Freeze on open",
+                    checked = appRulesEnabled,
+                    onCheckedChange = {
+                        doVibrate(context, 24L)
+                        onToggleAppRules(it)
                     }
                 )
-                if (idx < filtered.lastIndex) CallFreezeGroupDivider(startPadding = 62.dp)
-            }
-            if (filtered.isEmpty()) {
-                Text(
-                    "No matching apps found.",
-                    color = c.muted,
-                    fontSize = 12.5.sp,
-                    modifier = Modifier.padding(16.dp)
+                if (appRulesEnabled && !hasBackendAccess) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 4.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(iconTintBg(c.amber, c.isDark))
+                            .clickable(onClick = onOpenPermissions)
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Rounded.Warning, null, tint = c.amber, modifier = Modifier.size(16.dp))
+                        Text(
+                            text = "Allow Shizuku or Root",
+                            color = c.text,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                CallFreezeGroupDivider(startPadding = 14.dp)
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Search apps…", color = c.muted, fontSize = 13.sp) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, null, tint = c.muted, modifier = Modifier.size(18.dp)) },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Clear search", tint = c.muted, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = c.accent,
+                        unfocusedBorderColor = c.line,
+                        focusedTextColor = c.text,
+                        unfocusedTextColor = c.text
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
                 )
             }
         }
-        Spacer(Modifier.height(12.dp))
+
+        if (apps == null) {
+            item(key = "app_rules_loading") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp))
+                        .background(cardBg)
+                        .padding(vertical = 26.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            color = c.accent,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text("Loading apps…", color = c.muted, fontSize = 12.5.sp)
+                    }
+                }
+            }
+        } else if (filtered.isEmpty()) {
+            item(key = "app_rules_empty") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp))
+                        .background(cardBg)
+                        .padding(horizontal = 16.dp, vertical = 20.dp)
+                ) {
+                    Text("No apps found", color = c.muted, fontSize = 12.5.sp)
+                }
+            }
+        } else {
+            itemsIndexed(
+                items = filtered,
+                key = { _, app -> app.packageName }
+            ) { idx, app ->
+                val isLast = idx == filtered.lastIndex
+                val rowShape = if (isLast) {
+                    RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp)
+                } else {
+                    RoundedCornerShape(0.dp)
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(rowShape)
+                        .background(cardBg)
+                        .animateItem()
+                ) {
+                    AppRuleRow(
+                        app = app,
+                        checked = app.packageName in selectedPackages,
+                        onClick = {
+                            doVibrate(context, 18L)
+                            onTogglePackage(app.packageName)
+                        }
+                    )
+                    if (!isLast) CallFreezeGroupDivider(startPadding = 62.dp)
+                }
+            }
+        }
+
+        item(key = "bottom_spacer") {
+            Spacer(Modifier.height(18.dp))
+        }
     }
 
     if (editingStartTime) {
@@ -316,30 +467,49 @@ private fun TimeChip(label: String, value: String, onClick: () -> Unit, modifier
 private fun AppRuleRow(app: InstalledAppItem, checked: Boolean, onClick: () -> Unit) {
     val appCtx = LocalContext.current.applicationContext
     val c = AppThemePalette
-    val iconBitmap by produceState<ImageBitmap?>(initialValue = AppIconCache.cache.get(app.packageName), app.packageName) {
-        if (value != null) return@produceState
-        value = withContext(Dispatchers.IO) {
+    val pkg = app.packageName
+
+    // Keyed strictly by packageName so recycled/reordered rows can NEVER display another app's icon.
+    var iconBitmap by remember(pkg) { mutableStateOf(AppIconCache.cache.get(pkg)) }
+    LaunchedEffect(pkg) {
+        if (iconBitmap != null) return@LaunchedEffect
+        val loaded = withContext(Dispatchers.IO) {
             try {
-                val drawable = appCtx.packageManager.getApplicationIcon(app.packageName)
-                drawableToBitmap(drawable)?.asImageBitmap()?.also { AppIconCache.cache.put(app.packageName, it) }
+                val drawable = appCtx.packageManager.getApplicationIcon(pkg)
+                drawableToBoundedBitmap(drawable)?.asImageBitmap()?.also {
+                    AppIconCache.cache.put(pkg, it)
+                }
             } catch (_: PackageManager.NameNotFoundException) {
                 null
             } catch (_: Throwable) {
                 null
             }
         }
+        iconBitmap = loaded
     }
 
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         val bmp = iconBitmap
         if (bmp != null) {
-            Image(bitmap = bmp, contentDescription = null, modifier = Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)))
+            Image(
+                bitmap = bmp,
+                contentDescription = app.label,
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(9.dp))
+            )
         } else {
             Box(
-                modifier = Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)).background(c.surface2),
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(c.surface2),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Rounded.Apps, null, tint = c.muted, modifier = Modifier.size(18.dp))
@@ -347,28 +517,40 @@ private fun AppRuleRow(app: InstalledAppItem, checked: Boolean, onClick: () -> U
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(app.label, color = c.text, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(app.packageName, color = c.muted, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                app.label,
+                color = c.text,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                pkg,
+                color = c.muted,
+                fontSize = 10.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
         Checkbox(
             checked = checked,
             onCheckedChange = null,
-            colors = CheckboxDefaults.colors(checkedColor = c.accent, uncheckedColor = c.muted, checkmarkColor = c.onAccent)
+            colors = CheckboxDefaults.colors(
+                checkedColor = c.accent,
+                uncheckedColor = c.muted,
+                checkmarkColor = c.onAccent
+            )
         )
     }
 }
 
-private fun drawableToBitmap(drawable: Drawable): Bitmap? = try {
-    if (drawable is BitmapDrawable && drawable.bitmap != null) {
-        drawable.bitmap
-    } else {
-        val w = drawable.intrinsicWidth.coerceIn(1, 96)
-        val h = drawable.intrinsicHeight.coerceIn(1, 96)
-        Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { bmp ->
-            val canvas = Canvas(bmp)
-            drawable.setBounds(0, 0, canvas.width, canvas.height)
-            drawable.draw(canvas)
-        }
+private fun drawableToBoundedBitmap(drawable: Drawable): Bitmap? = try {
+    val size = maxOf(drawable.intrinsicWidth, drawable.intrinsicHeight).coerceIn(1, 96)
+    Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { bmp ->
+        val canvas = Canvas(bmp)
+        drawable.setBounds(0, 0, canvas.width, canvas.height)
+        drawable.draw(canvas)
     }
 } catch (_: Throwable) {
     null
@@ -384,9 +566,9 @@ private fun SimpleTimePickerDialog(
 ) {
     val c = AppThemePalette
     val parts = remember(initialHour, initialMinute) { ScheduleLogic.to12HourParts(initialHour, initialMinute) }
-    var hour12 by remember { mutableIntStateOf(parts.hour12) }
-    var minute by remember { mutableIntStateOf(parts.minute) }
-    var isPm by remember { mutableStateOf(parts.isPm) }
+    var hour12 by remember(initialHour, initialMinute) { mutableIntStateOf(parts.hour12) }
+    var minute by remember(initialHour, initialMinute) { mutableIntStateOf(parts.minute) }
+    var isPm by remember(initialHour, initialMinute) { mutableStateOf(parts.isPm) }
 
     Dialog(onDismissRequest = onDismiss) {
         Column(
@@ -401,9 +583,19 @@ private fun SimpleTimePickerDialog(
             Text(title, color = c.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(14.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StepperBox("Hour", "%02d".format(hour12), onUp = { hour12 = if (hour12 >= 12) 1 else hour12 + 1 }, onDown = { hour12 = if (hour12 <= 1) 12 else hour12 - 1 })
+                StepperBox(
+                    "Hour",
+                    "%02d".format(Locale.US, hour12),
+                    onUp = { hour12 = if (hour12 >= 12) 1 else hour12 + 1 },
+                    onDown = { hour12 = if (hour12 <= 1) 12 else hour12 - 1 }
+                )
                 Text(":", color = c.text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                StepperBox("Min", "%02d".format(minute), onUp = { minute = (minute + 5) % 60 }, onDown = { minute = (minute + 55) % 60 })
+                StepperBox(
+                    "Min",
+                    "%02d".format(Locale.US, minute),
+                    onUp = { minute = (minute + 5) % 60 },
+                    onDown = { minute = (minute + 55) % 60 }
+                )
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
@@ -437,14 +629,31 @@ private fun SimpleTimePickerDialog(
 private fun StepperBox(label: String, value: String, onUp: () -> Unit, onDown: () -> Unit) {
     val c = AppThemePalette
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("▲", color = c.accent, fontSize = 16.sp, modifier = Modifier.clickable(onClick = onUp).padding(horizontal = 14.dp, vertical = 4.dp))
+        Text(
+            "▲",
+            color = c.accent,
+            fontSize = 16.sp,
+            modifier = Modifier
+                .clickable(onClick = onUp)
+                .padding(horizontal = 14.dp, vertical = 4.dp)
+        )
         Box(
-            modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(c.surface2).padding(horizontal = 14.dp, vertical = 8.dp),
+            modifier = Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .background(c.surface2)
+                .padding(horizontal = 14.dp, vertical = 8.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(value, color = c.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
-        Text("▼", color = c.accent, fontSize = 16.sp, modifier = Modifier.clickable(onClick = onDown).padding(horizontal = 14.dp, vertical = 4.dp))
+        Text(
+            "▼",
+            color = c.accent,
+            fontSize = 16.sp,
+            modifier = Modifier
+                .clickable(onClick = onDown)
+                .padding(horizontal = 14.dp, vertical = 4.dp)
+        )
         Text(label, color = c.muted, fontSize = 10.sp)
     }
 }

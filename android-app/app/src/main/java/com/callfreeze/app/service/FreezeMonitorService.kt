@@ -159,17 +159,24 @@ class FreezeMonitorService : Service() {
                 ).getOrNull().orEmpty()
                 val fgPkg = resumedRegex.find(res)?.groupValues?.getOrNull(1)
                 if (!fgPkg.isNullOrBlank() && fgPkg != lastSeenAppPackage) {
-                    lastSeenAppPackage = fgPkg
                     val shouldFreeze = fgPkg in targets
                     val snap = FreezePrefs.getSnapshot(applicationContext)
                     if (shouldFreeze && snap == null) {
                         AppLogger.i("AppRules", "Entered $fgPkg -> auto-freezing calls")
-                        CallFreezeController.freeze(applicationContext, reason = FreezeReason.APP_RULE)
-                        updateNotification()
+                        val freezeRes = CallFreezeController.freeze(applicationContext, reason = FreezeReason.APP_RULE)
+                        if (freezeRes.isSuccess) {
+                            lastSeenAppPackage = fgPkg
+                            updateNotification()
+                        }
                     } else if (!shouldFreeze && fgPkg != packageName && snap?.reason == FreezeReason.APP_RULE.name) {
                         AppLogger.i("AppRules", "Left rule app (now $fgPkg) -> restoring exact state")
-                        CallFreezeController.restore(applicationContext, reason = FreezeReason.APP_RULE)
-                        updateNotification()
+                        val restoreRes = CallFreezeController.restore(applicationContext, reason = FreezeReason.APP_RULE)
+                        if (restoreRes.isSuccess) {
+                            lastSeenAppPackage = fgPkg
+                            updateNotification()
+                        }
+                    } else {
+                        lastSeenAppPackage = fgPkg
                     }
                 }
                 delay(2200L)
@@ -180,6 +187,7 @@ class FreezeMonitorService : Service() {
     private fun stopAppRulePolling() {
         appRuleJob?.cancel()
         appRuleJob = null
+        lastSeenAppPackage = null
     }
 
     private fun stopIfNotNeededInternal(startId: Int) {

@@ -35,6 +35,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,6 +69,7 @@ fun PresetsScreen(
     presetIsAuto: Boolean,
     keep5gNr: Boolean,
     carrierOverride: Boolean,
+    openLogsSeq: Int = 0,
     onSelectPreset: (PresetId?) -> Unit,
     onToast: (String) -> Unit
 ) {
@@ -78,6 +80,17 @@ fun PresetsScreen(
     val detected = remember { DevicePresetDetector.detectCurrent() }
     var segment by remember { mutableStateOf(PresetsSegment.PRESETS) }
     var expandedPreset by remember { mutableStateOf<PresetId?>(null) }
+
+    LaunchedEffect(openLogsSeq) {
+        if (openLogsSeq > 0) segment = PresetsSegment.LOGS
+    }
+
+    val deviceTitle = remember {
+        val mfg = Build.MANUFACTURER.orEmpty().trim()
+        val model = Build.MODEL.orEmpty().trim()
+        if (mfg.isBlank() || model.startsWith(mfg, ignoreCase = true)) model
+        else "${mfg.replaceFirstChar { it.uppercase() }} $model"
+    }
 
     Column(
         modifier = Modifier
@@ -116,7 +129,7 @@ fun PresetsScreen(
                 }
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}",
+                        text = deviceTitle,
                         color = c.text,
                         fontSize = 14.5.sp,
                         fontWeight = FontWeight.ExtraBold,
@@ -158,7 +171,7 @@ fun PresetsScreen(
                 Spacer(Modifier.width(8.dp))
                 if (presetIsAuto) {
                     Text(
-                        text = "IMS Protected",
+                        text = "Safe",
                         color = c.mint,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
@@ -205,7 +218,7 @@ fun PresetsScreen(
                 modifier = Modifier.weight(1f)
             )
             SegmentButton(
-                label = "Activity Log (${logs.size})",
+                label = "Logs (${logs.size})",
                 selected = segment == PresetsSegment.LOGS,
                 onClick = {
                     doVibrate(context, 16L)
@@ -216,7 +229,7 @@ fun PresetsScreen(
         }
 
         if (segment == PresetsSegment.PRESETS) {
-            CallFreezeSectionTitle("Brand Command Sets")
+            CallFreezeSectionTitle("Device Presets")
             CallFreezeGroupCard {
                 PresetId.entries.forEachIndexed { idx, preset ->
                     val isSelected = selectedPreset == preset
@@ -235,15 +248,14 @@ fun PresetsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(if (isSelected) c.pillActive.copy(alpha = if (c.isDark) 0.42f else 0.55f) else Color.Transparent)
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                            .clickable {
+                                doVibrate(context, 20L)
+                                onSelectPreset(if (preset == detected) null else preset)
+                            }
+                            .padding(horizontal = 14.dp, vertical = 13.dp)
                     ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    doVibrate(context, 20L)
-                                    onSelectPreset(if (preset == detected) null else preset)
-                                },
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
@@ -262,32 +274,72 @@ fun PresetsScreen(
                                 )
                             }
                             Column(Modifier.weight(1f)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Text(
-                                        text = preset.title,
-                                        color = c.text,
-                                        fontSize = 13.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
-                                    CallFreezeBadge(text = preset.badge, tint = badgeTint)
-                                }
+                                Text(
+                                    text = preset.title,
+                                    color = c.text,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                                 Spacer(Modifier.height(2.dp))
                                 Text(
                                     text = preset.description,
                                     color = c.muted,
-                                    fontSize = 11.2.sp,
-                                    lineHeight = 14.sp,
-                                    maxLines = 2,
+                                    fontSize = 11.5.sp,
+                                    lineHeight = 15.sp,
+                                    maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                                Spacer(Modifier.height(7.dp))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(iconTintBg(badgeTint, c.isDark))
+                                            .padding(horizontal = 9.dp, vertical = 3.dp)
+                                    ) {
+                                        Text(
+                                            text = preset.badge,
+                                            color = badgeTint,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(c.surface2)
+                                            .border(1.dp, c.lineSoft, CircleShape)
+                                            .clickable {
+                                                doVibrate(context, 14L)
+                                                expandedPreset = if (isExpanded) null else preset
+                                            }
+                                            .padding(horizontal = 9.dp, vertical = 3.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = if (isExpanded) "Hide commands" else "Commands",
+                                            color = c.muted,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
+                                        )
+                                        Icon(
+                                            imageVector = if (isExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                                            contentDescription = null,
+                                            tint = c.muted,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                    }
+                                }
                             }
-                            // Radio check circle
+                            // Radio check circle centered cleanly on every card
                             Box(
                                 modifier = Modifier
                                     .size(22.dp)
@@ -311,38 +363,8 @@ fun PresetsScreen(
                             }
                         }
 
-                        // Collapsed "View commands" pill
-                        Spacer(Modifier.height(8.dp))
-                        Row(
-                            modifier = Modifier
-                                .padding(start = 50.dp)
-                                .clip(CircleShape)
-                                .background(c.surface2)
-                                .border(1.dp, c.lineSoft, CircleShape)
-                                .clickable {
-                                    doVibrate(context, 14L)
-                                    expandedPreset = if (isExpanded) null else preset
-                                }
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Text(
-                                text = if (isExpanded) "Hide commands" else "View commands",
-                                color = c.muted,
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Icon(
-                                imageVector = if (isExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                                contentDescription = null,
-                                tint = c.muted,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
-
                         if (isExpanded) {
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(10.dp))
                             val onCmds = DevicePresetDetector.previewOnCommands(preset, 0, keep5gNr, carrierOverride)
                             val offCmds = DevicePresetDetector.previewOffCommands(preset, 0)
                             Column(
@@ -378,18 +400,11 @@ fun PresetsScreen(
                             }
                         }
                     }
-                    if (idx < PresetId.entries.lastIndex) CallFreezeGroupDivider(startPadding = 14.dp)
+                    if (idx < PresetId.entries.lastIndex) CallFreezeGroupDivider(startPadding = 64.dp)
                 }
             }
-            Text(
-                text = "Keep it on Auto Match unless calls still ring on your phone. Original network masks are always backed up before any change.",
-                color = c.muted,
-                fontSize = 11.2.sp,
-                lineHeight = 15.sp,
-                modifier = Modifier.padding(horizontal = 6.dp)
-            )
         } else {
-            CallFreezeSectionTitle("Shell Activity & Diagnostics")
+            CallFreezeSectionTitle("Activity Logs")
             CallFreezeGroupCard {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -445,7 +460,7 @@ fun PresetsScreen(
                             ) {
                                 Icon(Icons.Rounded.Terminal, null, tint = Color(0xFF64748B), modifier = Modifier.size(15.dp))
                                 Text(
-                                    "No shell commands run yet.",
+                                    "No logs yet",
                                     color = Color(0xFF94A3B8),
                                     fontSize = 11.sp,
                                     fontFamily = FontFamily.Monospace

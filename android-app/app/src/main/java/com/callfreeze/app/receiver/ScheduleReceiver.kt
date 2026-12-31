@@ -39,8 +39,8 @@ class ScheduleReceiver : BroadcastReceiver() {
                         ScheduleHelper.ACTION_SCHEDULE_START -> {
                             if (FreezePrefs.isScheduleEnabled(appCtx)) {
                                 if (FreezePrefs.getSnapshot(appCtx) == null) {
-                                    CallFreezeController.freeze(appCtx, reason = FreezeReason.SCHEDULE)
-                                    FreezeMonitorService.start(appCtx)
+                                    val res = CallFreezeController.freeze(appCtx, reason = FreezeReason.SCHEDULE)
+                                    if (res.isSuccess) FreezeMonitorService.start(appCtx)
                                 }
                                 ScheduleHelper.scheduleDailyWindow(appCtx)
                             }

@@ -65,6 +65,10 @@ object ScheduleHelper {
         val startM = FreezePrefs.getStartMinute(appCtx)
         val endH = FreezePrefs.getEndHour(appCtx)
         val endM = FreezePrefs.getEndMinute(appCtx)
+        if (startH == endH && startM == endM) {
+            cancelDailyWindow(appCtx)
+            return
+        }
         val days = FreezePrefs.getScheduleDays(appCtx)
 
         val nextStart = ScheduleLogic.computeNextTriggerTime(startH, startM, days, now)

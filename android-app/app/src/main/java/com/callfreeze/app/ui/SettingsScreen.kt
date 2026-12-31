@@ -39,7 +39,8 @@ import com.sachinmandawi.themes.AppThemePalette
 fun SettingsScreen(
     preferRoot: Boolean,
     rebootReapply: Boolean,
-    backendLabel: String,
+    grantedPermissionsCount: Int,
+    totalPermissionsCount: Int,
     unlockedThemeCount: Int,
     totalThemeCount: Int,
     isCheckingUpdate: Boolean,
@@ -54,7 +55,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     val c = AppThemePalette
     val themeName = AppThemeMeta.displayName
-    val hasAccess = backendLabel != "No Access"
+    val allPermsGranted = grantedPermissionsCount >= totalPermissionsCount
 
     Column(
         modifier = Modifier
@@ -71,7 +72,7 @@ fun SettingsScreen(
                 iconBg = iconTintBg(c.accent, c.isDark),
                 iconTint = c.accent,
                 title = "Themes",
-                subtitle = "$themeName · Unlock more with 1 short ad",
+                subtitle = if (unlockedThemeCount >= totalThemeCount) "$themeName · All unlocked" else "$themeName · 1 ad each",
                 badgeText = "$unlockedThemeCount / $totalThemeCount",
                 badgeTint = c.accent,
                 showChevron = true,
@@ -83,12 +84,12 @@ fun SettingsScreen(
         CallFreezeGroupCard {
             CallFreezeActionRow(
                 icon = Icons.Rounded.Security,
-                iconBg = iconTintBg(if (hasAccess) c.mint else c.amber, c.isDark),
-                iconTint = if (hasAccess) c.mint else c.amber,
+                iconBg = iconTintBg(if (allPermsGranted) c.mint else c.amber, c.isDark),
+                iconTint = if (allPermsGranted) c.mint else c.amber,
                 title = "Permissions",
-                subtitle = "Shizuku, battery, notifications & alarms",
-                badgeText = if (hasAccess) "OK" else "Setup",
-                badgeTint = if (hasAccess) c.mint else c.amber,
+                subtitle = "Shizuku & system",
+                badgeText = "$grantedPermissionsCount / $totalPermissionsCount",
+                badgeTint = if (allPermsGranted) c.mint else c.amber,
                 showChevron = true,
                 onClick = onOpenPermissions
             )
@@ -98,7 +99,7 @@ fun SettingsScreen(
                 iconBg = iconTintBg(c.violet, c.isDark),
                 iconTint = c.violet,
                 title = "Prefer Root",
-                subtitle = "Use su -c (KernelSU / Magisk / APatch)",
+                subtitle = "Use su -c",
                 checked = preferRoot,
                 onCheckedChange = {
                     doVibrate(context, 24L)
@@ -110,8 +111,8 @@ fun SettingsScreen(
                 icon = Icons.Rounded.RestartAlt,
                 iconBg = iconTintBg(c.amber, c.isDark),
                 iconTint = c.amber,
-                title = "Re-apply After Reboot",
-                subtitle = "Silent on Root · Alert on Shizuku",
+                title = "Reboot Re-apply",
+                subtitle = "Root silent · Shizuku alert",
                 checked = rebootReapply,
                 onCheckedChange = {
                     doVibrate(context, 24L)
@@ -134,7 +135,7 @@ fun SettingsScreen(
                 iconBg = iconTintBg(c.coral, c.isDark),
                 iconTint = c.coral,
                 title = "Emergency Restore",
-                subtitle = "Reset network masks & enable VoLTE",
+                subtitle = "Reset network & VoLTE",
                 badgeText = "Restore",
                 badgeTint = c.coral,
                 onClick = {
@@ -151,8 +152,8 @@ fun SettingsScreen(
                     icon = Icons.Rounded.PrivacyTip,
                     iconBg = iconTintBg(c.cyan, c.isDark),
                     iconTint = c.cyan,
-                    title = "Ad Privacy Options",
-                    subtitle = "Update your rewarded ad consent choice",
+                    title = "Ad Privacy",
+                    subtitle = "Manage consent",
                     showChevron = true,
                     onClick = {
                         context.findActivity()?.let { act ->
@@ -163,18 +164,18 @@ fun SettingsScreen(
             }
         }
 
-        CallFreezeSectionTitle("Updates & About")
+        CallFreezeSectionTitle("About")
         CallFreezeGroupCard {
             CallFreezeActionRow(
                 icon = Icons.Rounded.SystemUpdate,
                 iconBg = iconTintBg(c.cyan, c.isDark),
                 iconTint = c.cyan,
-                title = if (isCheckingUpdate) "Checking updates…" else "Check for Updates",
-                subtitle = if (BuildConfig.USING_TEST_ADS) "GitHub Releases · Test Ads active" else "GitHub Releases",
+                title = if (isCheckingUpdate) "Checking…" else "Check Updates",
+                subtitle = if (BuildConfig.USING_TEST_ADS) "Test ads active" else "GitHub Releases",
                 badgeText = "v${BuildConfig.VERSION_NAME}",
                 badgeTint = c.cyan,
                 showChevron = true,
-                onClick = onCheckUpdates
+                onClick = { if (!isCheckingUpdate) onCheckUpdates() }
             )
             CallFreezeGroupDivider()
             CallFreezeActionRow(
@@ -182,7 +183,7 @@ fun SettingsScreen(
                 iconBg = iconTintBg(c.accent, c.isDark),
                 iconTint = c.accent,
                 title = "Source Code",
-                subtitle = "github.com/sachinmandawi/CallFreeze",
+                subtitle = "GitHub",
                 showChevron = true,
                 onClick = { openExternalUrl(context, UpdateChecker.REPO_URL) }
             )
@@ -191,8 +192,8 @@ fun SettingsScreen(
                 icon = Icons.Rounded.Share,
                 iconBg = iconTintBg(c.mint, c.isDark),
                 iconTint = c.mint,
-                title = "Share CallFreeze",
-                subtitle = "Freeze calls, keep mobile data alive",
+                title = "Share",
+                subtitle = "Share app link",
                 showChevron = true,
                 onClick = { shareCallFreezeUrl(context, UpdateChecker.REPO_URL) }
             )
@@ -201,10 +202,10 @@ fun SettingsScreen(
                 icon = Icons.Rounded.Shield,
                 iconBg = iconTintBg(c.muted, c.isDark),
                 iconTint = c.muted,
-                title = "Privacy & Local Storage",
-                subtitle = "No accounts · Local restore snapshots",
+                title = "Privacy",
+                subtitle = "Local snapshots only",
                 showChevron = true,
-                onClick = { onToast("Snapshots stay local on your device. Zero cloud tracking.") }
+                onClick = { onToast("All snapshots stay local on device.") }
             )
         }
         Spacer(Modifier.height(12.dp))

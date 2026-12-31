@@ -131,8 +131,8 @@ fun ThemesGalleryContent(
             Spacer(Modifier.height(6.dp))
             GallerySectionHeader(
                 title = "Light Theme (${ThemeCatalog.lightThemes.size})",
-                hint = if (unlockGated) "Sakura is free • Watch 1 short ad to unlock each theme"
-                else "Used in Light mode and by Auto during daytime"
+                hint = if (unlockGated) "Sakura free · 1 ad each"
+                else "Daytime themes"
             )
         }
 
@@ -153,8 +153,8 @@ fun ThemesGalleryContent(
             Spacer(Modifier.height(10.dp))
             GallerySectionHeader(
                 title = "Dark Theme (${ThemeCatalog.darkThemes.size})",
-                hint = if (unlockGated) "Watch 1 short ad to unlock each dark theme permanently"
-                else "Used in Dark mode and by Auto at night"
+                hint = if (unlockGated) "1 ad unlocks forever"
+                else "Nighttime themes"
             )
         }
 
@@ -184,14 +184,14 @@ fun ThemesGalleryContent(
                         .padding(horizontal = 14.dp, vertical = 12.dp)
                 ) {
                     Text(
-                        text = "1 Ad = 1 Theme Unlocked Forever",
+                        text = "1 Ad = 1 Theme",
                         color = c.text,
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        text = "Only Sakura starts unlocked. Zero banner or auto-popup ads — core CleanBar features stay 100% free.",
+                        text = "Sakura free · No banners or popups",
                         color = c.muted,
                         fontSize = 11.2.sp,
                         lineHeight = 15.5.sp

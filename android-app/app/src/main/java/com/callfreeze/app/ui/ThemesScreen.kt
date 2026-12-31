@@ -216,8 +216,8 @@ fun ThemesScreen(
                 is PendingUnlock.Theme -> target.spec.name
             }
             val desc = when ((target as? PendingUnlock.Theme)?.modeAfter) {
-                ThemeMode.SYSTEM, ThemeMode.DARK -> "Unlocking any dark theme enables Dark & Auto modes."
-                else -> "Watch 1 short video ad to unlock this theme permanently on this device."
+                ThemeMode.SYSTEM, ThemeMode.DARK -> "Unlocks Dark & Auto modes."
+                else -> "Unlock forever with 1 short ad."
             }
             ThemeUnlockDialog(
                 title = "Unlock $targetName?",

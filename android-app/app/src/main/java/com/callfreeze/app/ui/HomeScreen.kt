@@ -63,6 +63,7 @@ import com.callfreeze.app.core.SimSlotMode
 import com.callfreeze.app.util.ScheduleLogic
 import com.sachinmandawi.themes.AppThemePalette
 import kotlinx.coroutines.delay
+import java.util.Locale
 
 @Composable
 fun HomeScreen(
@@ -99,7 +100,11 @@ fun HomeScreen(
         if (!uiState.isActive || uiState.startedAtMillis <= 0L) ""
         else {
             val secs = ((nowMs - uiState.startedAtMillis).coerceAtLeast(0L)) / 1000L
-            String.format("%02d:%02d", secs / 60L, secs % 60L)
+            val hrs = secs / 3600L
+            val mins = (secs % 3600L) / 60L
+            val rem = secs % 60L
+            if (hrs > 0L) String.format(Locale.US, "%02d:%02d:%02d", hrs, mins, rem)
+            else String.format(Locale.US, "%02d:%02d", mins, rem)
         }
     }
     val countdownText = remember(uiState.isActive, uiState.autoOffAtMillis, nowMs) {
@@ -130,8 +135,8 @@ fun HomeScreen(
             ) {
                 Icon(Icons.Rounded.Warning, null, tint = c.amber, modifier = Modifier.size(20.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Phone restarted while active", color = c.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    Text("Tap to restore your exact original network & VoLTE.", color = c.muted, fontSize = 11.5.sp)
+                    Text("Restarted while active", color = c.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text("Tap to restore", color = c.muted, fontSize = 11.5.sp)
                 }
                 Icon(Icons.Rounded.Refresh, null, tint = c.amber, modifier = Modifier.size(18.dp))
             }
@@ -144,6 +149,7 @@ fun HomeScreen(
             countdownText = countdownText,
             keep5gPreview = keep5gNr,
             onToggle = {
+                if (uiState.backendLabel == "Checking...") return@FreezeHeroCard
                 doVibrate(context, 40L)
                 if (uiState.backendLabel == "No Access") onOpenPermissions() else onToggleFreeze()
             }
@@ -159,9 +165,9 @@ fun HomeScreen(
                 SimSlotMode.entries.forEach { mode ->
                     val selected = selectedSimMode == mode
                     val sub = when (mode) {
-                        SimSlotMode.SIM_1 -> simInfos.getOrNull(0)?.label ?: "Slot 0"
-                        SimSlotMode.SIM_2 -> simInfos.getOrNull(1)?.label ?: "Slot 1"
-                        SimSlotMode.BOTH -> "Full freeze"
+                        SimSlotMode.SIM_1 -> simInfos.getOrNull(0)?.label ?: "Slot 1"
+                        SimSlotMode.SIM_2 -> simInfos.getOrNull(1)?.label ?: "Slot 2"
+                        SimSlotMode.BOTH -> "All SIMs"
                     }
                     Box(
                         modifier = Modifier
@@ -205,7 +211,7 @@ fun HomeScreen(
         }
 
         // Auto-Off Timer
-        CallFreezeSectionTitle("Auto Turn-Off Timer")
+        CallFreezeSectionTitle("Auto-Off Timer")
         CallFreezeGroupCard {
             val options = listOf(0 to "Off", 15 to "15m", 30 to "30m", 60 to "1h", 120 to "2h", 240 to "4h")
             Row(
@@ -246,8 +252,8 @@ fun HomeScreen(
                 icon = Icons.Rounded.Bolt,
                 iconBg = iconTintBg(c.cyan, c.isDark),
                 iconTint = c.cyan,
-                title = "Keep 5G NR (Beta)",
-                subtitle = "Uses LTE+LTE_CA+NR mask instead of LTE-only",
+                title = "Keep 5G NR",
+                subtitle = "Experimental 5G mask",
                 checked = keep5gNr,
                 onCheckedChange = {
                     doVibrate(context, 24L)
@@ -259,8 +265,8 @@ fun HomeScreen(
                 icon = Icons.Rounded.PhoneDisabled,
                 iconBg = iconTintBg(c.amber, c.isDark),
                 iconTint = c.amber,
-                title = "Carrier IMS Override",
-                subtitle = "Fallback if calls still ring on your carrier",
+                title = "IMS Override",
+                subtitle = "Carrier fallback",
                 checked = carrierOverride,
                 onCheckedChange = {
                     doVibrate(context, 24L)
@@ -272,8 +278,8 @@ fun HomeScreen(
                 icon = Icons.Rounded.Shield,
                 iconBg = iconTintBg(c.mint, c.isDark),
                 iconTint = c.mint,
-                title = "Exact Restore Snapshot",
-                subtitle = if (uiState.isActive) "Saved: ${uiState.savedMaskSummary ?: "Ready"}" else "Auto-saved before every freeze",
+                title = "Restore Snapshot",
+                subtitle = if (uiState.isActive) "Backup active" else "Auto-saved",
                 badgeText = if (uiState.isActive) "Saved" else "Ready",
                 badgeTint = c.mint,
                 onClick = onOpenLogs
@@ -380,7 +386,7 @@ private fun FreezeHeroCard(
 
         Text(
             text = when {
-                uiState.isBusy -> if (active) "Restoring network…" else "Freezing calls…"
+                uiState.isBusy -> if (active) "Restoring…" else "Freezing…"
                 active -> "Calls Frozen"
                 else -> "Calls Reachable"
             },
@@ -391,9 +397,10 @@ private fun FreezeHeroCard(
         Spacer(Modifier.height(3.dp))
         Text(
             text = when {
-                active -> "Callers hear unavailable · ${if (uiState.keep5gNrActive) "5G NR + LTE" else "LTE+"} data alive"
-                uiState.backendLabel == "No Access" -> "Tap airplane to grant Shizuku or Root access"
-                else -> "Tap airplane to freeze calls & keep mobile data ON"
+                active -> "Callers blocked · Data ON"
+                uiState.backendLabel == "Checking..." -> "Checking access…"
+                uiState.backendLabel == "No Access" -> "Tap to allow access"
+                else -> "Tap to freeze calls"
             },
             color = subColor,
             fontSize = 12.5.sp,
@@ -415,11 +422,11 @@ private fun FreezeHeroCard(
                     append(uiState.activeReason.label)
                     append(" • ")
                     append(elapsedText)
-                    if (countdownText.isNotBlank()) append(" • Off in ").append(countdownText)
+                    if (countdownText.isNotBlank()) append(" • ").append(countdownText)
                 }
                 Text(label, color = Color(0xFF6EE7B7), fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
             } else {
-                Text("Exact Restore Ready", color = c.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("Restore ready", color = c.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
         }
 

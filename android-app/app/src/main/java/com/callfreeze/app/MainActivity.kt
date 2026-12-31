@@ -77,6 +77,7 @@ import com.callfreeze.app.ui.PresetsScreen
 import com.callfreeze.app.ui.RulesScreen
 import com.callfreeze.app.ui.SettingsScreen
 import com.callfreeze.app.ui.ThemesScreen
+import com.callfreeze.app.ui.countGrantedPermissions
 import com.callfreeze.app.ui.doVibrate
 import com.callfreeze.app.ui.iconTintBg
 import com.callfreeze.app.ui.openExternalUrl
@@ -118,6 +119,7 @@ class MainActivity : ComponentActivity() {
     private var rootAvailableState by mutableStateOf(false)
     private var shizukuResultSeq by mutableIntStateOf(0)
     private var shizukuActivityLeftSeq by mutableIntStateOf(0)
+    private var resumeSeq by mutableIntStateOf(0)
 
     private val binderReceivedListener = Shizuku.OnBinderReceivedListener {
         runOnUiThread { refreshPrivilegeState() }
@@ -185,6 +187,7 @@ class MainActivity : ComponentActivity() {
                     rootAvailable = rootAvailableState,
                     shizukuResultSeq = shizukuResultSeq,
                     shizukuActivityLeftSeq = shizukuActivityLeftSeq,
+                    resumeSeq = resumeSeq,
                     onRefreshPrivileges = { refreshPrivilegeState() },
                     onRequestShizuku = { ShizukuManager.requestPermission() },
                     onUnlockThemeId = { unlockMgr.unlock(it) },
@@ -197,6 +200,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        resumeSeq++
         refreshPrivilegeState()
     }
 
@@ -239,6 +243,7 @@ private fun CallFreezeRoot(
     rootAvailable: Boolean,
     shizukuResultSeq: Int,
     shizukuActivityLeftSeq: Int,
+    resumeSeq: Int,
     onRefreshPrivileges: () -> Unit,
     onRequestShizuku: () -> com.callfreeze.app.shizuku.ShizukuPermissionRequestResult,
     onUnlockThemeId: (String) -> Unit,
@@ -255,6 +260,7 @@ private fun CallFreezeRoot(
 
     var currentTab by remember { mutableStateOf(MainTab.HOME) }
     var subPage by remember { mutableStateOf(SubPage.NONE) }
+    var openLogsSeq by remember { mutableIntStateOf(0) }
 
     var simMode by remember { mutableStateOf(FreezePrefs.getSimSlotMode(context)) }
     var timerMinutes by remember { mutableIntStateOf(FreezePrefs.getTimerMinutes(context)) }
@@ -454,7 +460,10 @@ private fun CallFreezeRoot(
                             showToast(if (it) "Carrier IMS override fallback enabled" else "Carrier override disabled")
                         },
                         onOpenPermissions = { subPage = SubPage.PERMISSIONS },
-                        onOpenLogs = { currentTab = MainTab.PRESETS },
+                        onOpenLogs = {
+                            openLogsSeq++
+                            currentTab = MainTab.PRESETS
+                        },
                         onForceRestore = {
                             scope.launch {
                                 CallFreezeController.restore(context, FreezeReason.MANUAL)
@@ -474,12 +483,13 @@ private fun CallFreezeRoot(
                         endHour = endHour,
                         endMinute = endMinute,
                         scheduleDays = scheduleDays,
+                        hasBackendAccess = shizukuGranted || rootAvailable,
                         onToggleAppRules = { enabled ->
                             appRulesEnabled = enabled
                             FreezePrefs.setAppRulesEnabled(context, enabled)
                             if (enabled && appRulesPackages.isNotEmpty()) FreezeMonitorService.start(context)
                             else FreezeMonitorService.stopIfNotNeeded(context)
-                            showToast(if (enabled) "Per-App Auto Freeze enabled" else "Per-App Auto Freeze paused")
+                            showToast(if (enabled) "App rules ON" else "App rules paused")
                         },
                         onTogglePackage = { pkg ->
                             val updated = if (pkg in appRulesPackages) appRulesPackages - pkg else appRulesPackages + pkg
@@ -490,18 +500,24 @@ private fun CallFreezeRoot(
                                 else FreezeMonitorService.stopIfNotNeeded(context)
                             }
                         },
+                        onClearPackages = {
+                            appRulesPackages = emptySet()
+                            FreezePrefs.setAppRulesPackages(context, emptySet())
+                            FreezeMonitorService.stopIfNotNeeded(context)
+                            showToast("Cleared all apps")
+                        },
                         onToggleDndSync = { enabled ->
                             dndSyncEnabled = enabled
                             FreezePrefs.setDndSyncEnabled(context, enabled)
                             if (enabled) FreezeMonitorService.start(context)
                             else FreezeMonitorService.stopIfNotNeeded(context)
-                            showToast(if (enabled) "DND Sync enabled" else "DND Sync disabled")
+                            showToast(if (enabled) "DND Sync ON" else "DND Sync OFF")
                         },
                         onToggleSchedule = { enabled ->
                             scheduleEnabled = enabled
                             FreezePrefs.setScheduleEnabled(context, enabled)
                             ScheduleHelper.scheduleDailyWindow(context)
-                            showToast(if (enabled) "Daily schedule active" else "Daily schedule paused")
+                            showToast(if (enabled) "Schedule ON" else "Schedule OFF")
                         },
                         onUpdateScheduleTimes = { sh, sm, eh, em ->
                             startHour = sh; startMinute = sm; endHour = eh; endMinute = em
@@ -516,7 +532,8 @@ private fun CallFreezeRoot(
                             scheduleDays = next
                             FreezePrefs.setScheduleDays(context, next)
                             if (scheduleEnabled) ScheduleHelper.scheduleDailyWindow(context)
-                        }
+                        },
+                        onOpenPermissions = { subPage = SubPage.PERMISSIONS }
                     )
 
                     MainTab.PRESETS -> PresetsScreen(
@@ -524,42 +541,49 @@ private fun CallFreezeRoot(
                         presetIsAuto = presetOverride == null,
                         keep5gNr = keep5gNr,
                         carrierOverride = carrierOverride,
+                        openLogsSeq = openLogsSeq,
                         onSelectPreset = { override ->
                             presetOverride = override
                             FreezePrefs.setPresetOverride(context, override)
-                            showToast(override?.title ?: "Auto device preset enabled")
+                            showToast(override?.title ?: "Auto preset enabled")
                         },
                         onToast = { showToast(it) }
                     )
 
-                    MainTab.SETTINGS -> SettingsScreen(
-                        preferRoot = preferRoot,
-                        rebootReapply = rebootReapply,
-                        backendLabel = uiState.backendLabel,
-                        unlockedThemeCount = unlockedThemeCount,
-                        totalThemeCount = totalThemeCount,
-                        isCheckingUpdate = checkingUpdate,
-                        onTogglePreferRoot = {
-                            preferRoot = it
-                            FreezePrefs.setPreferRoot(context, it)
-                            onRefreshPrivileges()
-                        },
-                        onToggleRebootReapply = {
-                            rebootReapply = it
-                            FreezePrefs.setRebootReapplyEnabled(context, it)
-                        },
-                        onOpenThemes = { subPage = SubPage.THEMES },
-                        onOpenPermissions = { subPage = SubPage.PERMISSIONS },
-                        onCheckUpdates = { checkUpdates(manual = true) },
-                        onForceRestore = {
-                            scope.launch {
-                                val res = CallFreezeController.restore(context, FreezeReason.MANUAL)
-                                FreezeMonitorService.stopIfNotNeeded(context)
-                                showToast(if (res.isSuccess) "Network & VoLTE restored" else (res.exceptionOrNull()?.message ?: "Restore failed"))
-                            }
-                        },
-                        onToast = { showToast(it) }
-                    )
+                    MainTab.SETTINGS -> {
+                        val (grantedPerms, totalPerms) = remember(shizukuGranted, rootAvailable, uiState.backendLabel, currentTab, resumeSeq) {
+                            countGrantedPermissions(context, shizukuGranted || rootAvailable)
+                        }
+                        SettingsScreen(
+                            preferRoot = preferRoot,
+                            rebootReapply = rebootReapply,
+                            grantedPermissionsCount = grantedPerms,
+                            totalPermissionsCount = totalPerms,
+                            unlockedThemeCount = unlockedThemeCount,
+                            totalThemeCount = totalThemeCount,
+                            isCheckingUpdate = checkingUpdate,
+                            onTogglePreferRoot = {
+                                preferRoot = it
+                                FreezePrefs.setPreferRoot(context, it)
+                                onRefreshPrivileges()
+                            },
+                            onToggleRebootReapply = {
+                                rebootReapply = it
+                                FreezePrefs.setRebootReapplyEnabled(context, it)
+                            },
+                            onOpenThemes = { subPage = SubPage.THEMES },
+                            onOpenPermissions = { subPage = SubPage.PERMISSIONS },
+                            onCheckUpdates = { checkUpdates(manual = true) },
+                            onForceRestore = {
+                                scope.launch {
+                                    val res = CallFreezeController.restore(context, FreezeReason.MANUAL)
+                                    FreezeMonitorService.stopIfNotNeeded(context)
+                                    showToast(if (res.isSuccess) "Network & VoLTE restored" else (res.exceptionOrNull()?.message ?: "Restore failed"))
+                                }
+                            },
+                            onToast = { showToast(it) }
+                        )
+                    }
                 }
             }
 
