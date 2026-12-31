@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
 import android.util.LruCache
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -115,6 +116,7 @@ fun RulesScreen(
 ) {
     val context = LocalContext.current
     val appCtx = remember(context) { context.applicationContext }
+    val keyboardController = LocalSoftwareKeyboardController.current
     val c = AppThemePalette
     val cardBg = themeCardBg()
 
@@ -122,6 +124,12 @@ fun RulesScreen(
     var editingStartTime by remember { mutableStateOf(false) }
     var editingEndTime by remember { mutableStateOf(false) }
     var apps by remember { mutableStateOf<List<InstalledAppItem>?>(null) }
+
+    BackHandler(enabled = searchQuery.isNotEmpty()) {
+        doVibrate(context, 14L)
+        keyboardController?.hide()
+        searchQuery = ""
+    }
 
     LaunchedEffect(appCtx) {
         apps = withContext(Dispatchers.IO) {

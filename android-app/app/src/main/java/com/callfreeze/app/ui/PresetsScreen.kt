@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -76,6 +77,8 @@ fun PresetsScreen(
     keep5gNr: Boolean,
     carrierOverride: Boolean,
     openLogsSeq: Int = 0,
+    logsOpenedFromHome: Boolean = false,
+    onBackToHomeFromLogs: () -> Unit = {},
     onSelectPreset: (PresetId?) -> Unit,
     onToast: (String) -> Unit
 ) {
@@ -84,11 +87,22 @@ fun PresetsScreen(
     val c = AppThemePalette
     val logs by AppLogger.logsFlow.collectAsState()
     val detected = remember { DevicePresetDetector.detectCurrent() }
-    var segment by remember { mutableStateOf(PresetsSegment.PRESETS) }
+    var segment by remember { mutableStateOf(if (openLogsSeq > 0) PresetsSegment.LOGS else PresetsSegment.PRESETS) }
     var expandedPreset by remember { mutableStateOf<PresetId?>(null) }
 
     LaunchedEffect(openLogsSeq) {
         if (openLogsSeq > 0) segment = PresetsSegment.LOGS
+    }
+
+    BackHandler(enabled = segment == PresetsSegment.LOGS || expandedPreset != null) {
+        if (segment == PresetsSegment.LOGS) {
+            doVibrate(context, 16L)
+            if (logsOpenedFromHome) onBackToHomeFromLogs()
+            else segment = PresetsSegment.PRESETS
+        } else if (expandedPreset != null) {
+            doVibrate(context, 14L)
+            expandedPreset = null
+        }
     }
 
     val deviceTitle = remember {
