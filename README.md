@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/icon.png" width="112" alt="CallFreeze Icon" />
+</p>
+
 # CallFreeze
 
 **Freeze Calls, Keep Data.**

@@ -225,7 +225,7 @@ class FreezeMonitorService : Service() {
         )
 
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_callfreeze_logo_vector)
+            .setSmallIcon(R.drawable.ic_callfreeze_logo_mono)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(openIntent)
@@ -250,7 +250,7 @@ class FreezeMonitorService : Service() {
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
             }
-            builder.addAction(R.drawable.ic_callfreeze_logo_vector, "Restore Calls", restorePi)
+            builder.addAction(R.drawable.ic_callfreeze_logo_mono, "Restore Calls", restorePi)
         } else {
             val reasons = buildList {
                 if (FreezePrefs.isAppRulesEnabled(applicationContext)) add("App Rules")

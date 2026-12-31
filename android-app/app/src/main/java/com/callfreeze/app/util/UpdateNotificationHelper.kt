@@ -57,7 +57,7 @@ object UpdateNotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val notif = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_callfreeze_logo_vector)
+            .setSmallIcon(R.drawable.ic_callfreeze_logo_mono)
             .setContentTitle("CallFreeze $version available")
             .setContentText("Tap to open CallFreeze and install the update.")
             .setAutoCancel(true)

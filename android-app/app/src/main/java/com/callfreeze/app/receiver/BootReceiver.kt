@@ -93,7 +93,7 @@ class BootReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val notif = NotificationCompat.Builder(context, FreezeMonitorService.CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_callfreeze_logo_vector)
+            .setSmallIcon(R.drawable.ic_callfreeze_logo_mono)
             .setContentTitle("Phone restarted while CallFreeze was ON")
             .setContentText("Start Shizuku and open CallFreeze to restore or re-apply safely.")
             .setAutoCancel(true)
