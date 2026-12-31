@@ -137,7 +137,7 @@ object CallFreezeController {
         val disabledPkgs = existingSnap?.disabledPackages?.toMutableSet() ?: mutableSetOf()
         val overrideSlots = existingSnap?.usedCarrierOverrideSlots?.toMutableSet() ?: mutableSetOf()
 
-        try {
+        return try {
             // 1. Capture exact original state BEFORE changing any radio setting
             for (slot in targetSlots) {
                 if (!preset.isLegacyAirplaneToggle && !savedMasks.containsKey(slot)) {
@@ -300,7 +300,7 @@ object CallFreezeController {
             ?: FreezePrefs.getEffectivePreset(appCtx)
         val slots = snap?.activeSlots?.ifEmpty { listOf(0, 1) } ?: listOf(0, 1)
 
-        try {
+        return try {
             if (snap != null) {
                 for (pkg in snap.disabledPackages) {
                     ShellBackend.execute(appCtx, "pm enable $pkg", timeoutSeconds = 6L)
