@@ -27,7 +27,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AirplanemodeActive
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.PhoneDisabled
 import androidx.compose.material.icons.rounded.Refresh
@@ -52,11 +51,13 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.callfreeze.app.R
 import com.callfreeze.app.core.FreezeUiState
 import com.callfreeze.app.core.SimInfo
 import com.callfreeze.app.core.SimSlotMode
@@ -381,10 +382,10 @@ private fun FreezeHeroCard(
                     )
                 } else {
                     Icon(
-                        imageVector = Icons.Rounded.AirplanemodeActive,
+                        painter = painterResource(R.drawable.ic_callfreeze_monochrome),
                         contentDescription = if (active) "Restore calls" else "Freeze calls",
                         tint = if (active) Color.White else c.accent,
-                        modifier = Modifier.size(46.dp)
+                        modifier = Modifier.size(84.dp)
                     )
                 }
             }

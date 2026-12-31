@@ -35,7 +35,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AirplanemodeActive
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Lock
@@ -65,6 +64,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -113,8 +113,8 @@ import kotlinx.coroutines.launch
 import rikka.shizuku.Shizuku
 import java.io.File
 
-private enum class MainTab(val label: String, val icon: ImageVector) {
-    HOME("Freeze", Icons.Rounded.AirplanemodeActive),
+private enum class MainTab(val label: String, val icon: ImageVector?) {
+    HOME("Freeze", null),
     RULES("Rules", Icons.Rounded.Apps),
     PRESETS("Presets", Icons.Rounded.Tune),
     SETTINGS("Settings", Icons.Rounded.Settings)
@@ -623,7 +623,17 @@ private fun CallFreezeRoot(
                                     currentTab = tab
                                 }
                             },
-                            icon = { Icon(tab.icon, contentDescription = tab.label) },
+                            icon = {
+                                if (tab.icon != null) {
+                                    Icon(tab.icon, contentDescription = tab.label)
+                                } else {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_callfreeze_logo_mono),
+                                        contentDescription = tab.label,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                            },
                             label = {
                                 Text(
                                     tab.label,
