@@ -14,7 +14,7 @@ class ScheduleLogicTest {
     fun overnightWindowChecksPreviousDay() {
         val tz = TimeZone.getTimeZone("UTC")
         val cal = Calendar.getInstance(tz).apply {
-            set(2026, Calendar.MONDAY, 5, 2, 0, 0) // Monday 02:00 UTC -> Sunday night window
+            set(2026, Calendar.JANUARY, 5, 2, 0, 0) // Monday 02:00 UTC -> Sunday night window
         }
         assertTrue(ScheduleLogic.isWithinFreezeWindow(23, 0, 7, 0, setOf(Calendar.SUNDAY), cal.timeInMillis, tz))
         assertFalse(ScheduleLogic.isWithinFreezeWindow(23, 0, 7, 0, setOf(Calendar.MONDAY), cal.timeInMillis, tz))
