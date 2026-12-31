@@ -845,9 +845,9 @@ private fun FloatingGlassNavBar(
     val capsuleShape = RoundedCornerShape(28.dp)
     val glassBg = Brush.verticalGradient(
         if (c.isDark) {
-            listOf(c.surface.copy(alpha = 0.98f), c.bar.copy(alpha = 0.97f))
+            listOf(c.surface, c.bar)
         } else {
-            listOf(Color.White.copy(alpha = 0.99f), c.surface.copy(alpha = 0.97f))
+            listOf(Color.White, c.surface)
         }
     )
     val borderColor = if (c.isDark) Color.White.copy(alpha = 0.16f) else c.line

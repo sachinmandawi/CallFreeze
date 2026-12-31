@@ -251,7 +251,6 @@ fun PresetsScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(if (isSelected) c.pillActive.copy(alpha = if (c.isDark) 0.42f else 0.55f) else Color.Transparent)
                             .clickable {
                                 onSelectPreset(if (preset == detected) null else preset)
                             }
