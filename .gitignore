@@ -1,5 +1,6 @@
 # Gradle / Android build outputs
 *.apk
+!xiaomi_getapps_assets/*.apk
 *.aab
 *.ap_
 *.dex
