@@ -662,7 +662,7 @@ private fun CallFreezeRoot(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(start = 16.dp, end = 16.dp, bottom = 14.dp)
             )
 
             CallFreezeBottomToast(
@@ -670,7 +670,7 @@ private fun CallFreezeRoot(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(bottom = 88.dp)
+                    .padding(bottom = 94.dp)
             )
         }
 
@@ -841,40 +841,34 @@ private fun FloatingGlassNavBar(
         indicatorPos = target
     }
 
-    val shape = RoundedCornerShape(31.dp)
+    val shape = RoundedCornerShape(33.dp)
+    val capsuleShape = RoundedCornerShape(28.dp)
     val glassBg = Brush.verticalGradient(
         if (c.isDark) {
-            listOf(c.surface.copy(alpha = 0.88f), c.bar.copy(alpha = 0.84f))
+            listOf(c.surface.copy(alpha = 0.98f), c.bar.copy(alpha = 0.97f))
         } else {
-            listOf(Color.White.copy(alpha = 0.92f), c.bar.copy(alpha = 0.86f))
+            listOf(Color.White.copy(alpha = 0.99f), c.surface.copy(alpha = 0.97f))
         }
     )
-    val borderBrush = Brush.verticalGradient(
-        if (c.isDark) {
-            listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.05f))
-        } else {
-            listOf(Color.White.copy(alpha = 0.95f), c.line.copy(alpha = 0.85f))
-        }
-    )
+    val borderColor = if (c.isDark) Color.White.copy(alpha = 0.16f) else c.line
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .height(62.dp)
+            .height(66.dp)
             .shadow(
-                elevation = if (c.isDark) 18.dp else 14.dp,
+                elevation = if (c.isDark) 20.dp else 16.dp,
                 shape = shape,
-                ambientColor = if (c.isDark) Color(0x99000000) else Color(0x28601432),
-                spotColor = if (c.isDark) Color(0xBB000000) else Color(0x38601432)
+                ambientColor = if (c.isDark) Color(0xAA000000) else Color(0x33000000),
+                spotColor = if (c.isDark) Color(0xCC000000) else Color(0x443A2050)
             )
             .clip(shape)
             .background(glassBg)
-            .border(1.dp, borderBrush, shape)
-            .padding(6.dp)
+            .border(1.dp, borderColor, shape)
+            .padding(5.dp)
     ) {
         val slotWidth = maxWidth / tabs.size
         val slotWidthPx = with(density) { slotWidth.toPx() }
-        val liftPx = with(density) { 1.5.dp.toPx() }
 
         // Sliding active pill capsule
         Box(
@@ -884,7 +878,7 @@ private fun FloatingGlassNavBar(
                 .graphicsLayer {
                     translationX = indicatorPos * slotWidthPx
                 }
-                .clip(RoundedCornerShape(25.dp))
+                .clip(capsuleShape)
                 .background(c.pillActive)
         )
 
@@ -896,7 +890,7 @@ private fun FloatingGlassNavBar(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(25.dp))
+                        .clip(capsuleShape)
                         .clickable(
                             interactionSource = interaction,
                             indication = null
@@ -905,13 +899,15 @@ private fun FloatingGlassNavBar(
                     verticalArrangement = Arrangement.Center
                 ) {
                     Box(
-                        modifier = Modifier.graphicsLayer {
-                            val activeFactor = (1f - abs(indicatorPos - idx)).coerceIn(0f, 1f)
-                            val s = 1f + 0.08f * activeFactor
-                            scaleX = s
-                            scaleY = s
-                            translationY = -liftPx * activeFactor
-                        }
+                        modifier = Modifier
+                            .size(22.dp)
+                            .graphicsLayer {
+                                val activeFactor = (1f - abs(indicatorPos - idx)).coerceIn(0f, 1f)
+                                val s = 1f + 0.04f * activeFactor
+                                scaleX = s
+                                scaleY = s
+                            },
+                        contentAlignment = Alignment.Center
                     ) {
                         val iconTint = if (selected) c.accent else c.muted
                         if (tab.icon != null) {
@@ -922,19 +918,21 @@ private fun FloatingGlassNavBar(
                                 modifier = Modifier.size(22.dp)
                             )
                         } else {
+                            // Brand PNG fills ~90% of its canvas vs ~72% for Material Icons.
                             Icon(
                                 painter = painterResource(R.drawable.ic_callfreeze_logo_mono),
                                 contentDescription = tab.label,
                                 tint = iconTint,
-                                modifier = Modifier.size(23.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                     }
-                    Spacer(Modifier.height(1.dp))
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         text = tab.label,
                         color = if (selected) c.accent else c.muted,
                         fontSize = 10.5.sp,
+                        lineHeight = 12.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1
                     )
