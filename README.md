@@ -6,7 +6,7 @@
 
 **Freeze Calls, Keep Data.**
 
-CallFreeze is a CleanBar-style Android utility powered by **Shizuku** (non-root) or **Root** (KernelSU / Magisk / APatch) that makes your phone unreachable for cellular calls (*"subscriber unavailable"*) while keeping **mobile data alive** — without Airplane Mode.
+CallFreeze is a lightweight, modern Android utility powered by **Shizuku** (non-root) or **Root** (KernelSU / Magisk / APatch) that blocks incoming cellular calls (*"subscriber unavailable"*) while keeping **mobile data alive** — without Airplane Mode.
 
 ## Screenshots
 
@@ -31,7 +31,7 @@ CallFreeze is a CleanBar-style Android utility powered by **Shizuku** (non-root)
 - **Experimental 5G NR Keep-Alive:** Optional `LTE + LTE_CA + NR` mask (`11000001000000000000`) alongside the safe default `LTE + LTE_CA` mask (`01000001000000000000`).
 - **Quick Settings Tile & HyperOS-Resilient Notification:** One-tap freeze/restore control with instant silent status visibility.
 - **Device-Safe Presets:** Automatically detects Xiaomi HyperOS/MIUI (never disables persistent `com.mediatek.ims`), Samsung One UI (never disables `com.sec.imsservice`), Stock/Pixel, OnePlus/realme, vivo/iQOO, and Android 9–11 — clean brand logos, checkmark selection.
-- **CleanBar UI & 44 Themes:** Floating Glass bottom navigation, animated Hero button with snowfall effect while frozen, tap-only haptic feedback, and opt-in rewarded ad unlocks (zero banners, zero interstitials, zero startup popups).
+- **Modern UI & 44 Themes:** Floating Glass bottom navigation, animated Hero button with snowfall effect while frozen, tap-only haptic feedback, and opt-in rewarded ad unlocks (zero banners, zero interstitials, zero startup popups).
 - **In-App GitHub Releases Updater** & live **Logs / Diagnostic Report**.
 
 ## Build & CI Secrets
