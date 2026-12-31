@@ -125,7 +125,6 @@ fun CallFreezeCircleBackButton(onBack: () -> Unit, modifier: Modifier = Modifier
             .background(cardBg)
             .border(1.dp, c.line, CircleShape)
             .clickable(interactionSource = interaction, indication = null) {
-                doVibrate(context)
                 onBack()
             },
         contentAlignment = Alignment.Center
@@ -148,7 +147,6 @@ fun CallFreezeSubpageScaffold(
     val wallpaperMod = if (meta.hasArt) Modifier.themeScreenWallpaper(meta.themeId, backdrop) else Modifier
 
     BackHandler {
-        doVibrate(context)
         onBack()
     }
 

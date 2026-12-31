@@ -193,7 +193,6 @@ fun HomeScreen(
                             .background(if (selected) c.pillActive else c.surface2)
                             .border(1.2.dp, if (selected) c.accent else Color.Transparent, RoundedCornerShape(14.dp))
                             .clickable(enabled = isEnabled) {
-                                doVibrate(context, 24L)
                                 onSelectSimMode(mode)
                             }
                             .padding(vertical = 10.dp, horizontal = 6.dp),
@@ -244,7 +243,6 @@ fun HomeScreen(
                             .background(if (selected) c.pillActive else c.surface2)
                             .border(1.dp, if (selected) c.accent else Color.Transparent, RoundedCornerShape(11.dp))
                             .clickable {
-                                doVibrate(context, 20L)
                                 onSelectTimerMinutes(mins)
                             }
                             .padding(vertical = 9.dp),
@@ -273,7 +271,6 @@ fun HomeScreen(
                 subtitle = "Experimental 5G mask",
                 checked = keep5gNr,
                 onCheckedChange = {
-                    doVibrate(context, 24L)
                     onToggleKeep5gNr(it)
                 }
             )
@@ -286,7 +283,6 @@ fun HomeScreen(
                 subtitle = "Carrier fallback",
                 checked = carrierOverride,
                 onCheckedChange = {
-                    doVibrate(context, 24L)
                     onToggleCarrierOverride(it)
                 }
             )

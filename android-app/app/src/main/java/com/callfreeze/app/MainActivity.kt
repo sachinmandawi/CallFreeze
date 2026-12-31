@@ -88,7 +88,6 @@ import com.callfreeze.app.ui.RulesScreen
 import com.callfreeze.app.ui.SettingsScreen
 import com.callfreeze.app.ui.ThemesScreen
 import com.callfreeze.app.ui.countGrantedPermissions
-import com.callfreeze.app.ui.doVibrate
 import com.callfreeze.app.ui.iconTintBg
 import com.callfreeze.app.ui.openExternalUrl
 import com.callfreeze.app.ui.theme.CallFreezeTheme
@@ -357,7 +356,6 @@ private fun CallFreezeRoot(
     }
 
     BackHandler(enabled = subPage == SubPage.NONE && currentTab != MainTab.HOME) {
-        doVibrate(context, 16L)
         openLogsSeq = 0
         logsOpenedFromHome = false
         currentTab = MainTab.HOME
@@ -397,7 +395,6 @@ private fun CallFreezeRoot(
                             .background(c.pillActive)
                             .border(1.dp, c.accent.copy(alpha = 0.48f), CircleShape)
                             .clickable {
-                                doVibrate(context, 20L)
                                 subPage = SubPage.THEMES
                             }
                             .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -617,7 +614,6 @@ private fun CallFreezeRoot(
                             selected = selected,
                             onClick = {
                                 if (!selected) {
-                                    doVibrate(context, 18L)
                                     openLogsSeq = 0
                                     logsOpenedFromHome = false
                                     currentTab = tab

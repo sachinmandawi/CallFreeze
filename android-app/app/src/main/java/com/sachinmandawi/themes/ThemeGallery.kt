@@ -38,8 +38,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -67,7 +65,6 @@ fun ThemesGalleryContent(
     onLockedModeClick: ((ThemeMode) -> Unit)? = null
 ) {
     val c = AppThemePalette
-    val haptics = LocalHapticFeedback.current
     val lightRows = remember { ThemeCatalog.lightThemes.chunked(2) }
     val darkRows = remember { ThemeCatalog.darkThemes.chunked(2) }
 
@@ -105,7 +102,6 @@ fun ThemesGalleryContent(
                             locked = isModeLocked,
                             modifier = Modifier.weight(1f),
                             onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 if (isModeLocked) {
                                     onLockedModeClick?.invoke(mode)
                                 } else {
@@ -143,7 +139,6 @@ fun ThemesGalleryContent(
                 unlockedIds = unlockedIds,
                 unlockGated = unlockGated,
                 onPick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onSelectTheme(it)
                 }
             )
@@ -165,7 +160,6 @@ fun ThemesGalleryContent(
                 unlockedIds = unlockedIds,
                 unlockGated = unlockGated,
                 onPick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onSelectTheme(it)
                 }
             )

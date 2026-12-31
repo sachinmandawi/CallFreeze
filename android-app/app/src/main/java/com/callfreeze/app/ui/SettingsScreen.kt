@@ -102,7 +102,6 @@ fun SettingsScreen(
                 subtitle = "Use su -c",
                 checked = preferRoot,
                 onCheckedChange = {
-                    doVibrate(context, 24L)
                     onTogglePreferRoot(it)
                 }
             )
@@ -115,7 +114,6 @@ fun SettingsScreen(
                 subtitle = "Root silent · Shizuku alert",
                 checked = rebootReapply,
                 onCheckedChange = {
-                    doVibrate(context, 24L)
                     onToggleRebootReapply(it)
                 }
             )
@@ -139,7 +137,6 @@ fun SettingsScreen(
                 badgeText = "Restore",
                 badgeTint = c.coral,
                 onClick = {
-                    doVibrate(context, 36L)
                     onForceRestore()
                 }
             )

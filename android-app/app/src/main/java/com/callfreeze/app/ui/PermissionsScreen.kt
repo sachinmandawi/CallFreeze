@@ -283,7 +283,6 @@ fun PermissionsScreen(
                     val now = SystemClock.elapsedRealtime()
                     if (now - lastClickAtMs < 600L) return@CallFreezeSwitchRow
                     lastClickAtMs = now
-                    doVibrate(context)
                     val activeNow = ShizukuManager.isShizukuAvailable()
                     val grantedNow = ShizukuManager.hasPermission()
                     shizukuInstalled = ShizukuManager.isShizukuInstalled(context)
@@ -348,7 +347,6 @@ fun PermissionsScreen(
                 checked = batteryAllowed,
                 activeTrackColor = c.mint,
                 onCheckedChange = { wantAllowed ->
-                    doVibrate(context)
                     try {
                         if (wantAllowed && !isIgnoringBatteryOptimizationsCompat(context)) {
                             try {
@@ -391,7 +389,6 @@ fun PermissionsScreen(
                 checked = notifAllowed,
                 activeTrackColor = c.mint,
                 onCheckedChange = { wantAllowed ->
-                    doVibrate(context)
                     if (wantAllowed && !notifAllowed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         notifRequestStartedAt = SystemClock.elapsedRealtime()
                         notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -422,7 +419,6 @@ fun PermissionsScreen(
                 checked = exactAlarmAllowed,
                 activeTrackColor = c.mint,
                 onCheckedChange = {
-                    doVibrate(context)
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         try {
                             context.startActivity(

@@ -136,7 +136,6 @@ fun ThemesScreen(
 
     BackHandler {
         if (pendingUnlock != null) dismissDialog() else {
-            doVibrate(context)
             onBack()
         }
     }
@@ -157,7 +156,6 @@ fun ThemesScreen(
                             .size(38.dp).scale(scale).clip(CircleShape)
                             .background(cardBg).border(1.dp, c.line, CircleShape)
                             .clickable(interactionSource = backInteraction, indication = null) {
-                                doVibrate(context)
                                 onBack()
                             },
                         contentAlignment = Alignment.Center

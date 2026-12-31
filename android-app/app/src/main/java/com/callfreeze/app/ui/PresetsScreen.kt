@@ -96,11 +96,9 @@ fun PresetsScreen(
 
     BackHandler(enabled = segment == PresetsSegment.LOGS || expandedPreset != null) {
         if (segment == PresetsSegment.LOGS) {
-            doVibrate(context, 16L)
             if (logsOpenedFromHome) onBackToHomeFromLogs()
             else segment = PresetsSegment.PRESETS
         } else if (expandedPreset != null) {
-            doVibrate(context, 14L)
             expandedPreset = null
         }
     }
@@ -202,7 +200,6 @@ fun PresetsScreen(
                             .clip(CircleShape)
                             .background(c.pillActive)
                             .clickable {
-                                doVibrate(context, 20L)
                                 onSelectPreset(null)
                             }
                             .padding(horizontal = 10.dp, vertical = 4.dp)
@@ -232,7 +229,6 @@ fun PresetsScreen(
                 label = "Presets",
                 selected = segment == PresetsSegment.PRESETS,
                 onClick = {
-                    doVibrate(context, 16L)
                     segment = PresetsSegment.PRESETS
                 },
                 modifier = Modifier.weight(1f)
@@ -241,7 +237,6 @@ fun PresetsScreen(
                 label = "Logs (${logs.size})",
                 selected = segment == PresetsSegment.LOGS,
                 onClick = {
-                    doVibrate(context, 16L)
                     segment = PresetsSegment.LOGS
                 },
                 modifier = Modifier.weight(1f)
@@ -268,7 +263,6 @@ fun PresetsScreen(
                             .fillMaxWidth()
                             .background(if (isSelected) c.pillActive.copy(alpha = if (c.isDark) 0.42f else 0.55f) else Color.Transparent)
                             .clickable {
-                                doVibrate(context, 20L)
                                 onSelectPreset(if (preset == detected) null else preset)
                             }
                             .padding(horizontal = 14.dp, vertical = 13.dp)
@@ -322,7 +316,6 @@ fun PresetsScreen(
                                             .background(c.surface2)
                                             .border(1.dp, c.lineSoft, CircleShape)
                                             .clickable {
-                                                doVibrate(context, 14L)
                                                 expandedPreset = if (isExpanded) null else preset
                                             }
                                             .padding(horizontal = 9.dp, vertical = 3.dp),

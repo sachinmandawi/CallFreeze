@@ -126,7 +126,6 @@ fun RulesScreen(
     var apps by remember { mutableStateOf<List<InstalledAppItem>?>(null) }
 
     BackHandler(enabled = searchQuery.isNotEmpty()) {
-        doVibrate(context, 14L)
         keyboardController?.hide()
         searchQuery = ""
     }
@@ -188,7 +187,6 @@ fun RulesScreen(
                     subtitle = "Freeze with DND",
                     checked = dndSyncEnabled,
                     onCheckedChange = {
-                        doVibrate(context, 24L)
                         onToggleDndSync(it)
                     }
                 )
@@ -201,7 +199,6 @@ fun RulesScreen(
                     subtitle = "${ScheduleLogic.formatTime12Hour(startHour, startMinute)} → ${ScheduleLogic.formatTime12Hour(endHour, endMinute)}",
                     checked = scheduleEnabled,
                     onCheckedChange = {
-                        doVibrate(context, 24L)
                         onToggleSchedule(it)
                     }
                 )
@@ -223,7 +220,6 @@ fun RulesScreen(
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(c.surface2)
                                     .clickable {
-                                        doVibrate(context, 18L)
                                         editingStartTime = true
                                     }
                                     .padding(10.dp),
@@ -246,7 +242,6 @@ fun RulesScreen(
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(c.surface2)
                                     .clickable {
-                                        doVibrate(context, 18L)
                                         editingEndTime = true
                                     }
                                     .padding(10.dp),
@@ -286,7 +281,6 @@ fun RulesScreen(
                                         .clip(RoundedCornerShape(10.dp))
                                         .background(if (active) c.accent else c.surface2)
                                         .clickable {
-                                            doVibrate(context, 18L)
                                             onToggleScheduleDay(dayInt)
                                         },
                                     contentAlignment = Alignment.Center
@@ -334,7 +328,6 @@ fun RulesScreen(
                         modifier = Modifier
                             .clip(CircleShape)
                             .clickable {
-                                doVibrate(context, 18L)
                                 onClearPackages()
                             }
                             .padding(horizontal = 8.dp, vertical = 2.dp)
@@ -359,7 +352,6 @@ fun RulesScreen(
                     subtitle = "Freeze on open",
                     checked = appRulesEnabled,
                     onCheckedChange = {
-                        doVibrate(context, 24L)
                         onToggleAppRules(it)
                     }
                 )
@@ -470,7 +462,6 @@ fun RulesScreen(
                         app = app,
                         checked = app.packageName in selectedPackages,
                         onClick = {
-                            doVibrate(context, 18L)
                             onTogglePackage(app.packageName)
                         }
                     )
@@ -639,7 +630,6 @@ private fun ModernTimeInputDialog(
             m == null || m !in 0..59 -> errorText = "Enter minute between 00 and 59"
             else -> {
                 keyboardController?.hide()
-                doVibrate(context)
                 onConfirm(ScheduleLogic.to24Hour(h12, isPm), m)
             }
         }
@@ -738,7 +728,6 @@ private fun ModernTimeInputDialog(
                             label = "AM",
                             selected = !isPm,
                             onClick = {
-                                doVibrate(context)
                                 isPm = false
                             },
                             modifier = Modifier.weight(1f)
@@ -747,7 +736,6 @@ private fun ModernTimeInputDialog(
                             label = "PM",
                             selected = isPm,
                             onClick = {
-                                doVibrate(context)
                                 isPm = true
                             },
                             modifier = Modifier.weight(1f)
