@@ -1,5 +1,6 @@
 package com.callfreeze.app
 
+import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
@@ -9,6 +10,8 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -135,6 +138,20 @@ class MainActivity : ComponentActivity() {
     private var shizukuResultSeq by mutableIntStateOf(0)
     private var shizukuActivityLeftSeq by mutableIntStateOf(0)
     private var resumeSeq by mutableIntStateOf(0)
+    private var pendingShizukuPromptAfterNotif = false
+
+    private val initialNotifLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) {
+                FreezeMonitorService.stopIfNotNeeded(this)
+            }
+            resumeSeq++
+            refreshPrivilegeState()
+            if (pendingShizukuPromptAfterNotif) {
+                pendingShizukuPromptAfterNotif = false
+                promptInitialShizukuIfReady()
+            }
+        }
 
     private val binderReceivedListener = Shizuku.OnBinderReceivedListener {
         runOnUiThread { refreshPrivilegeState() }
@@ -216,7 +233,32 @@ class MainActivity : ComponentActivity() {
             if (!isFinishing && !isDestroyed) {
                 UpdateNotificationHelper.schedulePeriodicCheck(this)
                 AdsManager.initialize(this)
+                maybeRequestInitialPermissions()
             }
+        }
+    }
+
+    private fun maybeRequestInitialPermissions() {
+        if (FreezePrefs.hasAskedInitialPermissions(this)) return
+        FreezePrefs.setAskedInitialPermissions(this, true)
+        val needsNotif = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        if (needsNotif) {
+            pendingShizukuPromptAfterNotif = true
+            runCatching { initialNotifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+                .onFailure {
+                    pendingShizukuPromptAfterNotif = false
+                    promptInitialShizukuIfReady()
+                }
+        } else {
+            promptInitialShizukuIfReady()
+        }
+    }
+
+    private fun promptInitialShizukuIfReady() {
+        if (isFinishing || isDestroyed) return
+        if (!rootAvailableState && ShizukuManager.isShizukuAvailable() && !ShizukuManager.hasPermission()) {
+            ShizukuManager.requestPermission()
         }
     }
 

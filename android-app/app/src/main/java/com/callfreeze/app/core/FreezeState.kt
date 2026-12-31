@@ -133,6 +133,7 @@ object FreezePrefs {
     private const val KEY_LAST_UPDATE_CHECK = "last_update_check_millis"
     private const val KEY_NOTIFIED_VERSION = "last_notified_version"
     private const val KEY_USE_ROOT_PREFERRED = "use_root_preferred"
+    private const val KEY_ASKED_INITIAL_PERMS = "asked_initial_permissions"
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -234,4 +235,9 @@ object FreezePrefs {
     fun getLastNotifiedVersion(context: Context): String? = prefs(context).getString(KEY_NOTIFIED_VERSION, null)
     fun setLastNotifiedVersion(context: Context, version: String?) =
         prefs(context).edit().putString(KEY_NOTIFIED_VERSION, version).apply()
+
+    fun hasAskedInitialPermissions(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_ASKED_INITIAL_PERMS, false)
+    fun setAskedInitialPermissions(context: Context, asked: Boolean) =
+        prefs(context).edit().putBoolean(KEY_ASKED_INITIAL_PERMS, asked).apply()
 }
