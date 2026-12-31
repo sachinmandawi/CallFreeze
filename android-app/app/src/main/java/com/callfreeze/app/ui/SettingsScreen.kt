@@ -200,10 +200,10 @@ fun SettingsScreen(
                 icon = Icons.Rounded.Shield,
                 iconBg = iconTintBg(c.muted, c.isDark),
                 iconTint = c.muted,
-                title = "Privacy",
-                subtitle = "Local snapshots only",
+                title = "Privacy Policy",
+                subtitle = "Ads, consent & local data",
                 showChevron = true,
-                onClick = { onToast("All snapshots stay local on device.") }
+                onClick = { openExternalUrl(context, "${UpdateChecker.REPO_URL}/blob/main/PRIVACY.md") }
             )
         }
         Spacer(Modifier.navigationBarsPadding().height(92.dp))

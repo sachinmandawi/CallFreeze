@@ -27,6 +27,13 @@ Optional GitHub Actions Secrets:
 - `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` — signs release & debug APKs (v1/v2/v3).
 - `CALLFREEZE_ADMOB_APP_ID`, `CALLFREEZE_REWARDED_UNIT_ID` — replaces the default Google test AdMob IDs in release builds.
 
+## Privacy & AdMob
+- [Privacy Policy](PRIVACY.md) — discloses optional AdMob rewarded ads, UMP consent (`Ad Privacy`), `AD_ID`, GitHub update checks, and local-only storage.
+- For production AdMob verification, set `CALLFREEZE_ADMOB_APP_ID` and `CALLFREEZE_REWARDED_UNIT_ID` in GitHub Actions Secrets, and host an `app-ads.txt` file at the root of the developer website linked in your AdMob/store listing:
+  ```text
+  google.com, pub-XXXXXXXXXXXXXXXX, DIRECT, f08c47fec0942fa0
+  ```
+
 ## Notes
 - While CallFreeze is active, normal cellular calls and SMS fallback are blocked; emergency call behavior depends on your carrier and firmware.
 - Tested on Xiaomi HyperOS 2.0 (Android 15, API 35, MediaTek `mt6835`, Airtel + Jio).
