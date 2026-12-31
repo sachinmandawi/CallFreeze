@@ -1,15 +1,5 @@
 package com.callfreeze.app.ui
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,16 +33,19 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -60,6 +53,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.callfreeze.app.R
 import com.callfreeze.app.core.FreezeUiState
 import com.callfreeze.app.core.SimInfo
@@ -68,6 +64,8 @@ import com.callfreeze.app.util.ScheduleLogic
 import com.sachinmandawi.themes.AppThemePalette
 import kotlinx.coroutines.delay
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.cos
 
 @Composable
 fun HomeScreen(
@@ -312,46 +310,38 @@ private fun FreezeHeroCard(
 ) {
     val c = AppThemePalette
     val active = uiState.isActive
+    val lifecycleOwner = LocalLifecycleOwner.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (pressed) 0.91f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
-        label = "heroPressScale"
-    )
+    val latestPressed by rememberUpdatedState(pressed)
 
-    val inf = rememberInfiniteTransition(label = "heroPulse")
-    val ringScale by inf.animateFloat(
-        initialValue = if (active) 0.85f else 1.0f,
-        targetValue = if (active) 1.65f else 1.44f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (active) 2100 else 2200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "ringScale"
-    )
-    val ringAlpha by inf.animateFloat(
-        initialValue = if (active) 0.50f else 0.42f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (active) 2100 else 2200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "ringAlpha"
-    )
-    val breatheScale by inf.animateFloat(
-        initialValue = 1.0f,
-        targetValue = 1.045f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1100, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "idleBreatheScale"
-    )
-    val combinedScale = pressScale * if (!active && !uiState.isBusy && !pressed) breatheScale else 1f
+    // Frame-clock driven pulse so it animates smoothly even when system animation scale is 0.
+    var pulsePhase by remember { mutableFloatStateOf(0f) }
+    var pressScale by remember { mutableFloatStateOf(1f) }
+    LaunchedEffect(lifecycleOwner, active, uiState.isBusy) {
+        if (uiState.isBusy) {
+            pulsePhase = 0f
+            pressScale = 1f
+            return@LaunchedEffect
+        }
+        val periodNs = if (active) 2_100_000_000f else 2_200_000_000f
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            var lastNs = 0L
+            while (true) {
+                withFrameNanos { nowNs ->
+                    if (lastNs != 0L) {
+                        val dtNs = (nowNs - lastNs).coerceIn(0L, 100_000_000L)
+                        pulsePhase = (pulsePhase + dtNs / periodNs) % 1f
+                        val target = if (latestPressed) 0.91f else 1f
+                        val dtSec = dtNs / 1_000_000_000f
+                        val lerpFactor = (dtSec * 16f).coerceIn(0f, 1f)
+                        pressScale += (target - pressScale) * lerpFactor
+                    }
+                    lastNs = nowNs
+                }
+            }
+        }
+    }
 
     val bgBrush = if (active) {
         Brush.linearGradient(listOf(Color(0xFF0C1E35), Color(0xFF0E3D4B)))
@@ -375,8 +365,13 @@ private fun FreezeHeroCard(
                 Box(
                     modifier = Modifier
                         .size(92.dp)
-                        .scale(ringScale)
-                        .alpha(ringAlpha)
+                        .graphicsLayer {
+                            val p = pulsePhase
+                            val rs = if (active) 0.85f + 0.80f * p else 1.0f + 0.44f * p
+                            scaleX = rs
+                            scaleY = rs
+                            alpha = (if (active) 0.50f else 0.44f) * (1f - p)
+                        }
                         .clip(CircleShape)
                         .border(2.dp, if (active) Color(0xFF34D399) else c.accent, CircleShape)
                 )
@@ -384,7 +379,16 @@ private fun FreezeHeroCard(
             Box(
                 modifier = Modifier
                     .size(102.dp)
-                    .scale(combinedScale)
+                    .graphicsLayer {
+                        val breathe = if (!active && !uiState.isBusy && !latestPressed) {
+                            1.0f + 0.045f * ((1f - cos(pulsePhase * 2f * PI.toFloat())) * 0.5f)
+                        } else {
+                            1f
+                        }
+                        val s = pressScale * breathe
+                        scaleX = s
+                        scaleY = s
+                    }
                     .clip(CircleShape)
                     .background(
                         if (active) Brush.linearGradient(listOf(Color(0xFF10B981), Color(0xFF06B6D4)))
@@ -434,8 +438,8 @@ private fun FreezeHeroCard(
             text = when {
                 active -> "Callers blocked · Data ON"
                 uiState.backendLabel == "Checking..." -> "Checking access…"
-                uiState.backendLabel == "No Access" -> "Tap to allow access"
-                else -> "Tap to freeze calls"
+                uiState.backendLabel == "No Access" -> "Access required"
+                else -> "Calls active · Data ready"
             },
             color = subColor,
             fontSize = 12.5.sp,
@@ -446,8 +450,11 @@ private fun FreezeHeroCard(
         Row(
             modifier = Modifier
                 .clip(CircleShape)
-                .background(if (active) Color(0x22FFFFFF) else c.surface2)
-                .padding(horizontal = 12.dp, vertical = 5.dp),
+                .background(if (active) Color(0x22FFFFFF) else c.accent)
+                .then(
+                    if (!active && !uiState.isBusy) Modifier.clickable(onClick = onToggle) else Modifier
+                )
+                .padding(horizontal = if (active) 12.dp else 16.dp, vertical = if (active) 5.dp else 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -460,8 +467,20 @@ private fun FreezeHeroCard(
                     if (countdownText.isNotBlank()) append(" • ").append(countdownText)
                 }
                 Text(label, color = Color(0xFF6EE7B7), fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+            } else if (active) {
+                Text("Calls Frozen", color = Color(0xFF6EE7B7), fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
             } else {
-                Text("Restore ready", color = c.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    text = when {
+                        uiState.isBusy -> "Freezing…"
+                        uiState.backendLabel == "Checking..." -> "Checking…"
+                        uiState.backendLabel == "No Access" -> "Tap to Allow"
+                        else -> "Tap to Freeze"
+                    },
+                    color = c.onAccent,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
 
