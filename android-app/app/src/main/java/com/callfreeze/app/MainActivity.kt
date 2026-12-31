@@ -1,6 +1,7 @@
 package com.callfreeze.app
 
 import android.content.pm.PackageManager
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -140,8 +141,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AppLogger.installCrashCapture(this)
-        UpdateNotificationHelper.schedulePeriodicCheck(this)
-        AdsManager.initialize(this)
 
         runCatching {
             Shizuku.addBinderReceivedListenerSticky(binderReceivedListener)
@@ -168,6 +167,7 @@ class MainActivity : ComponentActivity() {
             ) {
                 val c = AppThemePalette
                 DisposableEffect(c.isDark, c.bg, c.bar) {
+                    window.setBackgroundDrawable(ColorDrawable(c.bg.toArgb()))
                     enableEdgeToEdge(
                         statusBarStyle = if (c.isDark) SystemBarStyle.dark(Color.Transparent.toArgb())
                         else SystemBarStyle.light(Color.Transparent.toArgb(), Color.Transparent.toArgb()),
@@ -194,6 +194,14 @@ class MainActivity : ComponentActivity() {
                     onSetThemeMode = { themePrefs.setMode(it) },
                     onSelectTheme = { spec, mode -> themePrefs.selectTheme(spec, mode) }
                 )
+            }
+        }
+
+        // Defer non-UI startup work until after the first frame paints to avoid blank cold-start delay.
+        window.decorView.post {
+            if (!isFinishing && !isDestroyed) {
+                UpdateNotificationHelper.schedulePeriodicCheck(this)
+                AdsManager.initialize(this)
             }
         }
     }
