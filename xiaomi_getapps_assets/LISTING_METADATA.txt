@@ -98,7 +98,7 @@ Ads: Strictly optional rewarded video ads only — no banners and no automatic i
 FILES IN THIS KIT
 ----------------------------------------------------------------
 • CallFreeze-v1.0.3.apk                 (signed V1+V2+V3 release APK)
-• CallFreeze-GetApps-Empty-Signed.apk   (signed V1 Xiaomi GetApps ownership verification empty APK)
+• com.xiaomi.getapps.signature.verification.apk (signed V1+V2+V3 via Android SDK apksigner for Xiaomi GetApps ownership verification)
 • icon_512x512.png                      (512x512 solid RGB PNG, zero alpha)
 • feature_graphic_1024x500.png          (1024x500 solid RGB PNG banner)
 • screenshots/01..07_*.png              (7 crisp 1080x1920 RGB PNGs — upload top 5 or all 7)
