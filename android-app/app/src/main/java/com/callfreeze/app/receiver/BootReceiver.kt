@@ -37,6 +37,8 @@ class BootReceiver : BroadcastReceiver() {
             }
         }
 
+        val isReboot = action == Intent.ACTION_BOOT_COMPLETED || action == "android.intent.action.QUICKBOOT_POWERON"
+
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 withTimeoutOrNull(8500L) {
@@ -44,7 +46,7 @@ class BootReceiver : BroadcastReceiver() {
                     UpdateNotificationHelper.schedulePeriodicCheck(appCtx)
 
                     val snap = FreezePrefs.getSnapshot(appCtx)
-                    if (snap != null) {
+                    if (snap != null && isReboot) {
                         val backend = ShellBackend.resolveBackend(appCtx)
                         if (backend == BackendKind.ROOT && FreezePrefs.isRebootReapplyEnabled(appCtx)) {
                             AppLogger.i("BootReceiver", "Root available after $action -> keeping CallFreeze active")
@@ -58,7 +60,7 @@ class BootReceiver : BroadcastReceiver() {
                         } else {
                             showRebootRestoreReminder(appCtx)
                         }
-                    } else if (FreezePrefs.isScheduleEnabled(appCtx)) {
+                    } else if (snap == null && FreezePrefs.isScheduleEnabled(appCtx)) {
                         val inWindow = ScheduleLogic.isWithinFreezeWindow(
                             FreezePrefs.getStartHour(appCtx),
                             FreezePrefs.getStartMinute(appCtx),

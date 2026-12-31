@@ -9,7 +9,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,8 +29,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.Button
@@ -74,8 +72,6 @@ private enum class PresetsSegment { PRESETS, LOGS }
 fun PresetsScreen(
     selectedPreset: PresetId,
     presetIsAuto: Boolean,
-    keep5gNr: Boolean,
-    carrierOverride: Boolean,
     openLogsSeq: Int = 0,
     logsOpenedFromHome: Boolean = false,
     onBackToHomeFromLogs: () -> Unit = {},
@@ -88,19 +84,14 @@ fun PresetsScreen(
     val logs by AppLogger.logsFlow.collectAsState()
     val detected = remember { DevicePresetDetector.detectCurrent() }
     var segment by remember { mutableStateOf(if (openLogsSeq > 0) PresetsSegment.LOGS else PresetsSegment.PRESETS) }
-    var expandedPreset by remember { mutableStateOf<PresetId?>(null) }
 
     LaunchedEffect(openLogsSeq) {
-        if (openLogsSeq > 0) segment = PresetsSegment.LOGS
+        segment = if (openLogsSeq > 0) PresetsSegment.LOGS else PresetsSegment.PRESETS
     }
 
-    BackHandler(enabled = segment == PresetsSegment.LOGS || expandedPreset != null) {
-        if (segment == PresetsSegment.LOGS) {
-            if (logsOpenedFromHome) onBackToHomeFromLogs()
-            else segment = PresetsSegment.PRESETS
-        } else if (expandedPreset != null) {
-            expandedPreset = null
-        }
+    BackHandler(enabled = segment == PresetsSegment.LOGS) {
+        if (logsOpenedFromHome) onBackToHomeFromLogs()
+        else segment = PresetsSegment.PRESETS
     }
 
     val deviceTitle = remember {
@@ -248,7 +239,6 @@ fun PresetsScreen(
             CallFreezeGroupCard {
                 PresetId.entries.forEachIndexed { idx, preset ->
                     val isSelected = selectedPreset == preset
-                    val isExpanded = expandedPreset == preset
                     val badgeTint = when (preset) {
                         PresetId.XIAOMI_HYPEROS -> c.mint
                         PresetId.STOCK_PIXEL -> c.cyan
@@ -291,51 +281,20 @@ fun PresetsScreen(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Spacer(Modifier.height(7.dp))
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                Spacer(Modifier.height(6.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(iconTintBg(badgeTint, c.isDark))
+                                        .padding(horizontal = 9.dp, vertical = 3.dp)
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .background(iconTintBg(badgeTint, c.isDark))
-                                            .padding(horizontal = 9.dp, vertical = 3.dp)
-                                    ) {
-                                        Text(
-                                            text = preset.badge,
-                                            color = badgeTint,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1
-                                        )
-                                    }
-                                    Row(
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .background(c.surface2)
-                                            .border(1.dp, c.lineSoft, CircleShape)
-                                            .clickable {
-                                                expandedPreset = if (isExpanded) null else preset
-                                            }
-                                            .padding(horizontal = 9.dp, vertical = 3.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                    ) {
-                                        Text(
-                                            text = if (isExpanded) "Hide commands" else "Commands",
-                                            color = c.muted,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1
-                                        )
-                                        Icon(
-                                            imageVector = if (isExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                                            contentDescription = null,
-                                            tint = c.muted,
-                                            modifier = Modifier.size(13.dp)
-                                        )
-                                    }
+                                    Text(
+                                        text = preset.badge,
+                                        color = badgeTint,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
                                 }
                             }
                             // Radio check circle centered cleanly on every card
@@ -358,45 +317,6 @@ fun PresetsScreen(
                                         tint = c.onAccent,
                                         modifier = Modifier.size(14.dp)
                                     )
-                                }
-                            }
-                        }
-
-                        if (isExpanded) {
-                            Spacer(Modifier.height(10.dp))
-                            val onCmds = DevicePresetDetector.previewOnCommands(preset, 0, keep5gNr, carrierOverride)
-                            val offCmds = DevicePresetDetector.previewOffCommands(preset, 0)
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(13.dp))
-                                    .background(Color(0xFF0F172A))
-                                    .horizontalScroll(rememberScrollState())
-                                    .padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    "ON COMMANDS (SIM 1)",
-                                    color = Color(0xFF38BDF8),
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.Monospace,
-                                    softWrap = false
-                                )
-                                onCmds.forEach {
-                                    Text(it, color = Color(0xFFE2E8F0), fontSize = 10.5.sp, fontFamily = FontFamily.Monospace, softWrap = false)
-                                }
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    "OFF / RESTORE",
-                                    color = Color(0xFF34D399),
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.Monospace,
-                                    softWrap = false
-                                )
-                                offCmds.forEach {
-                                    Text(it, color = Color(0xFFE2E8F0), fontSize = 10.5.sp, fontFamily = FontFamily.Monospace, softWrap = false)
                                 }
                             }
                         }
@@ -489,7 +409,7 @@ fun PresetsScreen(
             }
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.navigationBarsPadding().height(92.dp))
     }
 }
 

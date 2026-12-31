@@ -314,7 +314,8 @@ object CallFreezeController {
             throw ce
         } catch (t: Throwable) {
             AppLogger.e("Controller", "freeze() failed", t)
-            _state.value = _state.value.copy(isBusy = false, lastError = t.message)
+            refreshStateInternal(appCtx, FreezePrefs.getSnapshot(appCtx), backend)
+            _state.value = _state.value.copy(lastError = t.message)
             Result.failure(t)
         }
     }

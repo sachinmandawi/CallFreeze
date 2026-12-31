@@ -21,9 +21,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,17 +42,14 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -58,17 +57,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
+import kotlin.math.abs
+import kotlin.math.exp
 import com.callfreeze.app.ads.AdsManager
 import com.callfreeze.app.ads.ThemeUnlockManager
 import com.callfreeze.app.ads.ThemeUnlockRules
@@ -179,8 +185,8 @@ class MainActivity : ComponentActivity() {
                     enableEdgeToEdge(
                         statusBarStyle = if (c.isDark) SystemBarStyle.dark(Color.Transparent.toArgb())
                         else SystemBarStyle.light(Color.Transparent.toArgb(), Color.Transparent.toArgb()),
-                        navigationBarStyle = if (c.isDark) SystemBarStyle.dark(c.bar.toArgb())
-                        else SystemBarStyle.light(c.bar.toArgb(), c.bar.toArgb())
+                        navigationBarStyle = if (c.isDark) SystemBarStyle.dark(Color.Transparent.toArgb())
+                        else SystemBarStyle.light(Color.Transparent.toArgb(), Color.Transparent.toArgb())
                     )
                     onDispose {}
                 }
@@ -473,9 +479,9 @@ private fun CallFreezeRoot(
                                 },
                                 onForceRestore = {
                                     scope.launch {
-                                        CallFreezeController.restore(context, FreezeReason.MANUAL)
+                                        val res = CallFreezeController.restore(context, FreezeReason.MANUAL)
                                         FreezeMonitorService.stopIfNotNeeded(context)
-                                        showToast("Exact restore completed")
+                                        showToast(if (res.isSuccess) "Exact restore completed" else (res.exceptionOrNull()?.message ?: "Restore failed"))
                                     }
                                 }
                             )
@@ -546,8 +552,6 @@ private fun CallFreezeRoot(
                             MainTab.PRESETS -> PresetsScreen(
                                 selectedPreset = effectivePreset,
                                 presetIsAuto = presetOverride == null,
-                                keep5gNr = keep5gNr,
-                                carrierOverride = carrierOverride,
                                 openLogsSeq = openLogsSeq,
                                 logsOpenedFromHome = logsOpenedFromHome,
                                 onBackToHomeFromLogs = {
@@ -600,61 +604,31 @@ private fun CallFreezeRoot(
                         }
                     }
                 }
-
-                // Non-floating Material 3 Bottom Navigation Bar (CleanBar style)
-                HorizontalDivider(color = c.lineSoft, thickness = 0.8.dp)
-                NavigationBar(
-                    containerColor = c.bar,
-                    tonalElevation = 0.dp,
-                    modifier = Modifier.navigationBarsPadding()
-                ) {
-                    MainTab.entries.forEach { tab ->
-                        val selected = currentTab == tab
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = {
-                                if (!selected) {
-                                    openLogsSeq = 0
-                                    logsOpenedFromHome = false
-                                    currentTab = tab
-                                }
-                            },
-                            icon = {
-                                if (tab.icon != null) {
-                                    Icon(tab.icon, contentDescription = tab.label)
-                                } else {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_callfreeze_logo_mono),
-                                        contentDescription = tab.label,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
-                            },
-                            label = {
-                                Text(
-                                    tab.label,
-                                    fontSize = 11.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                )
-                            },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = c.accent,
-                                selectedTextColor = c.text,
-                                indicatorColor = c.pillActive,
-                                unselectedIconColor = c.muted,
-                                unselectedTextColor = c.muted
-                            )
-                        )
-                    }
-                }
             }
+
+            // Floating Glass Pill Navigation Bar (1. Floating Glass)
+            FloatingGlassNavBar(
+                tabs = MainTab.entries,
+                currentTab = currentTab,
+                onSelectTab = { tab ->
+                    if (currentTab != tab) {
+                        openLogsSeq = 0
+                        logsOpenedFromHome = false
+                        currentTab = tab
+                    }
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            )
 
             CallFreezeBottomToast(
                 message = toastMessage,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(bottom = 90.dp)
+                    .padding(bottom = 88.dp)
             )
         }
 
@@ -789,5 +763,141 @@ private fun CallFreezeRoot(
             colors = dialogColors
         )
         UpdateDialogState.Hidden -> Unit
+    }
+}
+
+@Composable
+private fun FloatingGlassNavBar(
+    tabs: List<MainTab>,
+    currentTab: MainTab,
+    onSelectTab: (MainTab) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val c = AppThemePalette
+    val density = LocalDensity.current
+    val selectedIndex = tabs.indexOf(currentTab).coerceAtLeast(0)
+
+    // Frame-clock driven capsule slide so transitions stay silky even at animator_duration_scale = 0.
+    var indicatorPos by remember { mutableFloatStateOf(selectedIndex.toFloat()) }
+    LaunchedEffect(selectedIndex) {
+        val target = selectedIndex.toFloat()
+        if (abs(indicatorPos - target) < 0.002f) {
+            indicatorPos = target
+            return@LaunchedEffect
+        }
+        var lastNs = 0L
+        while (abs(indicatorPos - target) >= 0.002f) {
+            withFrameNanos { nowNs ->
+                if (lastNs != 0L) {
+                    val dt = ((nowNs - lastNs).coerceIn(0L, 64_000_000L)) / 1_000_000_000f
+                    val alpha = 1f - exp(-18f * dt)
+                    indicatorPos += (target - indicatorPos) * alpha
+                }
+                lastNs = nowNs
+            }
+        }
+        indicatorPos = target
+    }
+
+    val shape = RoundedCornerShape(31.dp)
+    val glassBg = Brush.verticalGradient(
+        if (c.isDark) {
+            listOf(c.surface.copy(alpha = 0.88f), c.bar.copy(alpha = 0.84f))
+        } else {
+            listOf(Color.White.copy(alpha = 0.92f), c.bar.copy(alpha = 0.86f))
+        }
+    )
+    val borderBrush = Brush.verticalGradient(
+        if (c.isDark) {
+            listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.05f))
+        } else {
+            listOf(Color.White.copy(alpha = 0.95f), c.line.copy(alpha = 0.85f))
+        }
+    )
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(62.dp)
+            .shadow(
+                elevation = if (c.isDark) 18.dp else 14.dp,
+                shape = shape,
+                ambientColor = if (c.isDark) Color(0x99000000) else Color(0x28601432),
+                spotColor = if (c.isDark) Color(0xBB000000) else Color(0x38601432)
+            )
+            .clip(shape)
+            .background(glassBg)
+            .border(1.dp, borderBrush, shape)
+            .padding(6.dp)
+    ) {
+        val slotWidth = maxWidth / tabs.size
+        val slotWidthPx = with(density) { slotWidth.toPx() }
+        val liftPx = with(density) { 1.5.dp.toPx() }
+
+        // Sliding active pill capsule
+        Box(
+            modifier = Modifier
+                .width(slotWidth)
+                .fillMaxHeight()
+                .graphicsLayer {
+                    translationX = indicatorPos * slotWidthPx
+                }
+                .clip(RoundedCornerShape(25.dp))
+                .background(c.pillActive)
+        )
+
+        Row(modifier = Modifier.fillMaxSize()) {
+            tabs.forEachIndexed { idx, tab ->
+                val selected = idx == selectedIndex
+                val interaction = remember { MutableInteractionSource() }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(25.dp))
+                        .clickable(
+                            interactionSource = interaction,
+                            indication = null
+                        ) { onSelectTab(tab) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Box(
+                        modifier = Modifier.graphicsLayer {
+                            val activeFactor = (1f - abs(indicatorPos - idx)).coerceIn(0f, 1f)
+                            val s = 1f + 0.08f * activeFactor
+                            scaleX = s
+                            scaleY = s
+                            translationY = -liftPx * activeFactor
+                        }
+                    ) {
+                        val iconTint = if (selected) c.accent else c.muted
+                        if (tab.icon != null) {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = tab.label,
+                                tint = iconTint,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        } else {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_callfreeze_logo_mono),
+                                contentDescription = tab.label,
+                                tint = iconTint,
+                                modifier = Modifier.size(23.dp)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(1.dp))
+                    Text(
+                        text = tab.label,
+                        color = if (selected) c.accent else c.muted,
+                        fontSize = 10.5.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
     }
 }
