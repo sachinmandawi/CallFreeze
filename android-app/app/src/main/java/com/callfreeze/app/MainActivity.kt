@@ -534,7 +534,6 @@ private fun CallFreezeRoot(
                                     showToast(if (it) "Carrier IMS override fallback enabled" else "Carrier override disabled")
                                 },
                                 onOpenPermissions = { subPage = SubPage.PERMISSIONS },
-                                onOpenLogs = { subPage = SubPage.LOGS },
                                 onForceRestore = {
                                     scope.launch {
                                         val res = CallFreezeController.restore(context, FreezeReason.MANUAL)

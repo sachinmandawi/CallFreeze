@@ -38,7 +38,6 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.PhoneDisabled
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -116,7 +115,6 @@ fun HomeScreen(
     onToggleKeep5gNr: (Boolean) -> Unit,
     onToggleCarrierOverride: (Boolean) -> Unit,
     onOpenPermissions: () -> Unit,
-    onOpenLogs: () -> Unit,
     onForceRestore: () -> Unit
 ) {
     val context = LocalContext.current
@@ -318,8 +316,8 @@ fun HomeScreen(
             }
         }
 
-        // Combined Radio & Safety card (3 clean rows in 1 card)
-        CallFreezeSectionTitle("Radio & Safety")
+        // Radio card (2 clean toggles; snapshot backup runs silently in background)
+        CallFreezeSectionTitle("Radio")
         CallFreezeGroupCard {
             CallFreezeSwitchRow(
                 icon = Icons.Rounded.Bolt,
@@ -343,17 +341,6 @@ fun HomeScreen(
                 onCheckedChange = {
                     onToggleCarrierOverride(it)
                 }
-            )
-            CallFreezeGroupDivider()
-            CallFreezeActionRow(
-                icon = Icons.Rounded.Shield,
-                iconBg = iconTintBg(c.mint, c.isDark),
-                iconTint = c.mint,
-                title = "Restore Snapshot",
-                subtitle = if (uiState.isActive) "Backup active · Tap for logs" else "Auto-saved · Tap for logs",
-                badgeText = if (uiState.isActive) "Saved" else "Ready",
-                badgeTint = c.mint,
-                onClick = onOpenLogs
             )
         }
 
