@@ -86,6 +86,9 @@ object CallFreezeController {
         )
     }
 
+    internal fun shouldBlockNoSim(simInfos: List<SimInfo>): Boolean =
+        simInfos.isNotEmpty() && simInfos.none { it.isPresent }
+
     internal fun resolveSafeSimMode(requested: SimSlotMode, simInfos: List<SimInfo>): SimSlotMode {
         val s1 = simInfos.getOrNull(0)?.isPresent ?: true
         val s2 = simInfos.getOrNull(1)?.isPresent ?: true
@@ -170,6 +173,11 @@ object CallFreezeController {
         }
 
         _state.value = _state.value.copy(isBusy = true, lastError = null, backendLabel = backend.label)
+        if (shouldBlockNoSim(_simInfos.value)) {
+            val msg = "No active SIM card detected"
+            _state.value = _state.value.copy(isBusy = false, lastError = msg)
+            return Result.failure(IllegalStateException(msg))
+        }
         val preset = FreezePrefs.getEffectivePreset(appCtx)
         val presentSlots = _simInfos.value.filter { it.isPresent }.map { it.slot }
         val targetSlots = if (presentSlots.isNotEmpty()) {
@@ -302,7 +310,7 @@ object CallFreezeController {
                 return Result.failure(RuntimeException(msg))
             }
 
-            val partialWarning = if (failedSlots.isNotEmpty() && failedSlots.size < targetSlots.size) {
+            val partialWarning = if (failedSlots.isNotEmpty()) {
                 val names = failedSlots.joinToString(", ") { "SIM ${it + 1}" }
                 "$names mask failed — check Logs"
             } else null

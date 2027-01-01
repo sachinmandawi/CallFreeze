@@ -520,7 +520,8 @@ private fun CallFreezeRoot(
                                 onSelectTimerMinutes = {
                                     timerMinutes = it
                                     FreezePrefs.setTimerMinutes(context, it)
-                                    showToast(if (it == 0) "Auto-off timer disabled" else "Auto-off set: ${com.callfreeze.app.ui.formatAutoOffDuration(it)}")
+                                    val hint = if (uiState.isActive) " · Applies next freeze" else ""
+                                    showToast(if (it == 0) "Auto-off timer disabled$hint" else "Auto-off set: ${com.callfreeze.app.ui.formatAutoOffDuration(it)}$hint")
                                 },
                                 onToggleKeep5gNr = {
                                     keep5gNr = it

@@ -225,34 +225,11 @@ class FreezeMonitorService : Service() {
             if (res.isSuccess) {
                 restoreFailed = false
                 stopAutoHealWatchdog()
-                postSafetyRestoreAlert("Low Battery ($pct%)", "Calls restored automatically")
+                postSafetyAlert(applicationContext, "Low Battery ($pct%)", "Calls restored automatically")
                 updateNotification()
                 stopIfNotNeededInternal(lastStartId)
             }
         }
-    }
-
-    private fun postSafetyRestoreAlert(title: String, body: String) {
-        ensureChannel(applicationContext)
-        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        val pi = PendingIntent.getActivity(
-            this,
-            308,
-            Intent(this, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val notif = NotificationCompat.Builder(this, ALERTS_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_callfreeze_logo_mono)
-            .setColor(BRAND_COLOR)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setAutoCancel(true)
-            .setOnlyAlertOnce(true)
-            .setContentIntent(pi)
-            .build()
-        try { nm.notify(3008, notif) } catch (_: SecurityException) {}
     }
 
     private fun handleDndChanged() {
@@ -553,6 +530,30 @@ class FreezeMonitorService : Service() {
             } catch (t: Throwable) {
                 AppLogger.w("MonitorService", "Failed to start service", t)
             }
+        }
+
+        fun postSafetyAlert(context: Context, title: String, body: String) {
+            val appCtx = context.applicationContext
+            ensureChannel(appCtx)
+            val nm = appCtx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            val pi = PendingIntent.getActivity(
+                appCtx,
+                308,
+                Intent(appCtx, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val notif = NotificationCompat.Builder(appCtx, ALERTS_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_callfreeze_logo_mono)
+                .setColor(BRAND_COLOR)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
+                .setContentIntent(pi)
+                .build()
+            try { nm.notify(3008, notif) } catch (_: SecurityException) {}
         }
 
         fun stopIfNotNeeded(context: Context) {

@@ -54,6 +54,16 @@ class SimInfoParserTest {
         val list = CallFreezeController.parseSimInfos("Jio", "LOADED")
         assertTrue(list[0].isPresent)
         assertFalse(list[1].isPresent)
+        assertFalse(CallFreezeController.shouldBlockNoSim(list))
         assertEquals(SimSlotMode.SIM_1, CallFreezeController.resolveSafeSimMode(SimSlotMode.BOTH, list))
+    }
+
+    @Test
+    fun noSimInsertedIsDetectedAndBlocked() {
+        val list = CallFreezeController.parseSimInfos(",", "ABSENT,ABSENT")
+        assertFalse(list[0].isPresent)
+        assertFalse(list[1].isPresent)
+        assertTrue(CallFreezeController.shouldBlockNoSim(list))
+        assertFalse(CallFreezeController.shouldBlockNoSim(emptyList()))
     }
 }
