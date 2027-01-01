@@ -146,6 +146,21 @@ fun SettingsScreen(
             )
         }
 
+        CallFreezeSectionTitle("Diagnostics")
+        CallFreezeGroupCard {
+            CallFreezeActionRow(
+                icon = Icons.Rounded.Description,
+                iconBg = iconTintBg(c.cyan, c.isDark),
+                iconTint = c.cyan,
+                title = "Logs",
+                subtitle = "Activity & report",
+                badgeText = "$logsCount",
+                badgeTint = c.cyan,
+                showChevron = true,
+                onClick = onOpenLogs
+            )
+        }
+
         if (AdsManager.isPrivacyOptionsRequired) {
             CallFreezeSectionTitle("Privacy")
             CallFreezeGroupCard {
@@ -167,18 +182,6 @@ fun SettingsScreen(
 
         CallFreezeSectionTitle("About")
         CallFreezeGroupCard {
-            CallFreezeActionRow(
-                icon = Icons.Rounded.Description,
-                iconBg = iconTintBg(c.cyan, c.isDark),
-                iconTint = c.cyan,
-                title = "Logs",
-                subtitle = "Diagnostics & report",
-                badgeText = "$logsCount",
-                badgeTint = c.cyan,
-                showChevron = true,
-                onClick = onOpenLogs
-            )
-            CallFreezeGroupDivider()
             CallFreezeActionRow(
                 icon = Icons.Rounded.SystemUpdate,
                 iconBg = iconTintBg(c.cyan, c.isDark),
