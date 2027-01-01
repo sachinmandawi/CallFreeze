@@ -24,7 +24,7 @@ CallFreeze is a lightweight, modern Android utility powered by **Shizuku** (non-
 
 ## Features
 - **1-Tap Freeze & Exact Restore:** Records your exact original network masks, settings, and any disabled IMS packages before applying. Restoring puts everything back — even after switching presets or rebooting.
-- **Dual-SIM & Single-SIM Detection:** Freeze `SIM 1`, `SIM 2`, or `Both` — empty SIM slots automatically disable cleanly.
+- **Dual-SIM & Single-SIM Detection:** Freeze `SIM 1`, `SIM 2`, or `Both` — absent SIM slots hide cleanly on single-SIM devices.
 - **Per-App Auto Freeze (`Apps` tab):** Automatically freeze calls when selected apps open (BGMI, Free Fire, YouTube, study apps) with a 10s exit grace delay so brief app switches never drop protection.
 - **Smart Auto-Freeze & Safety (`Auto` tab):** DND Sync, Daily Schedule (same-day/overnight + HR:MIN picker), **Charging Freeze** (freeze on plug-in, restore on unplug), **Auto-Heal Watchdog** (re-applies freeze every 3m if OEM resets the mask), **Low-Battery Restore** (≤ 15%), and **Screen-Off Restore** (15m off).
 - **Custom Auto-Off Timer:** Compact `HR : MIN` custom duration dialog right on Home.
