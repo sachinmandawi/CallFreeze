@@ -30,8 +30,8 @@ CallFreeze is a lightweight, modern Android utility powered by **Shizuku** (non-
 - **Daily Schedule & Auto-Off Timer:** Same-day and overnight schedules with modern HR:MIN picker plus 15m–4h auto-off timers.
 - **Experimental 5G NR Keep-Alive:** Optional `LTE + LTE_CA + NR` mask (`11000001000000000000`) alongside the safe default `LTE + LTE_CA` mask (`01000001000000000000`).
 - **Quick Settings Tile & HyperOS-Resilient Notification:** One-tap freeze/restore control with instant silent status visibility.
-- **Device-Safe Presets:** Automatically detects Xiaomi HyperOS/MIUI (never disables persistent `com.mediatek.ims`), Samsung One UI (never disables `com.sec.imsservice`), Stock/Pixel, OnePlus/realme, vivo/iQOO, and Android 9–11 — clean brand logos, checkmark selection.
-- **Modern UI & 44 Themes:** Floating Glass bottom navigation, animated Hero button with snowfall effect while frozen, tap-only haptic feedback, and opt-in rewarded ad unlocks (zero banners, zero interstitials, zero startup popups).
+- **Automatic Device-Safe Detection:** Silently detects Xiaomi HyperOS/MIUI (never disables persistent `com.mediatek.ims`), Samsung One UI (never disables `com.sec.imsservice`), Stock/Pixel, OnePlus/realme, vivo/iQOO, and Android 9–11 in the background — zero manual preset configuration needed.
+- **Minimal 3-Tab UI & 44 Themes:** Floating Glass bottom navigation (`Freeze` · `Rules` · `Settings`), slide-over **Logs** screen (`Copy Report` & `Clear`), animated Hero button with snowfall effect while frozen, tap-only haptic feedback, and opt-in rewarded ad unlocks (zero banners, zero interstitials, zero startup popups).
 - **In-App GitHub Releases Updater** & live **Logs / Diagnostic Report**.
 
 ## Build & CI Secrets
@@ -44,6 +44,9 @@ GitHub Actions Secrets:
 ## Privacy & AdMob
 - [Privacy Policy](PRIVACY.md) — discloses Google AdMob opt-in rewarded ads, UMP consent (`Ad Privacy`), `AD_ID`, data retention, GitHub update checks, and local-only storage.
 - [`app-ads.txt`](app-ads.txt) — authorized seller record (`google.com, pub-5003266731020231, DIRECT, f08c47fec0942fa0`). Host this file at the root of the developer website URL listed in your store/AdMob profile (e.g., `https://<your-domain>/app-ads.txt`) for AdMob verification.
+
+## Credits
+- Underlying IMS / network-mask approach and OEM safety matrix inspired by [Foxlape/GhostMode](https://github.com/Foxlape/GhostMode) (`Apache-2.0`).
 
 ## Notes
 - While CallFreeze is active, normal cellular calls and SMS fallback are blocked; emergency call behavior depends on your carrier and firmware.

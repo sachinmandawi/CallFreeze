@@ -83,7 +83,6 @@ fun HomeScreen(
     timerMinutes: Int,
     keep5gNr: Boolean,
     carrierOverride: Boolean,
-    @Suppress("UNUSED_PARAMETER") presetTitle: String,
     onToggleFreeze: () -> Unit,
     onSelectSimMode: (SimSlotMode) -> Unit,
     onSelectTimerMinutes: (Int) -> Unit,
@@ -293,7 +292,7 @@ fun HomeScreen(
                 iconBg = iconTintBg(c.mint, c.isDark),
                 iconTint = c.mint,
                 title = "Restore Snapshot",
-                subtitle = if (uiState.isActive) "Backup active" else "Auto-saved",
+                subtitle = if (uiState.isActive) "Backup active · Tap for logs" else "Auto-saved · Tap for logs",
                 badgeText = if (uiState.isActive) "Saved" else "Ready",
                 badgeTint = c.mint,
                 onClick = onOpenLogs

@@ -44,7 +44,6 @@ import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -84,15 +83,14 @@ import com.callfreeze.app.ads.ThemeUnlockRules
 import com.callfreeze.app.core.CallFreezeController
 import com.callfreeze.app.core.FreezePrefs
 import com.callfreeze.app.core.FreezeReason
-import com.callfreeze.app.core.PresetId
 import com.callfreeze.app.core.ShellBackend
 import com.callfreeze.app.core.SimSlotMode
 import com.callfreeze.app.service.FreezeMonitorService
 import com.callfreeze.app.shizuku.ShizukuManager
 import com.callfreeze.app.ui.CallFreezeBottomToast
 import com.callfreeze.app.ui.HomeScreen
+import com.callfreeze.app.ui.LogsScreen
 import com.callfreeze.app.ui.PermissionsScreen
-import com.callfreeze.app.ui.PresetsScreen
 import com.callfreeze.app.ui.RulesScreen
 import com.callfreeze.app.ui.SettingsScreen
 import com.callfreeze.app.ui.ThemesScreen
@@ -124,11 +122,10 @@ import java.io.File
 private enum class MainTab(val label: String, val icon: ImageVector?) {
     HOME("Freeze", null),
     RULES("Rules", Icons.Rounded.Apps),
-    PRESETS("Presets", Icons.Rounded.Tune),
     SETTINGS("Settings", Icons.Rounded.Settings)
 }
 
-private enum class SubPage { NONE, THEMES, PERMISSIONS }
+private enum class SubPage { NONE, THEMES, PERMISSIONS, LOGS }
 
 class MainActivity : ComponentActivity() {
 
@@ -321,18 +318,16 @@ private fun CallFreezeRoot(
 
     val uiState by CallFreezeController.state.collectAsState()
     val simInfos by CallFreezeController.simInfos.collectAsState()
+    val logs by AppLogger.logsFlow.collectAsState()
 
     var currentTab by remember { mutableStateOf(MainTab.HOME) }
     var subPage by remember { mutableStateOf(SubPage.NONE) }
-    var openLogsSeq by remember { mutableIntStateOf(0) }
-    var logsOpenedFromHome by remember { mutableStateOf(false) }
     val tabStateHolder = rememberSaveableStateHolder()
 
     var simMode by remember { mutableStateOf(FreezePrefs.getSimSlotMode(context)) }
     var timerMinutes by remember { mutableIntStateOf(FreezePrefs.getTimerMinutes(context)) }
     var keep5gNr by remember { mutableStateOf(FreezePrefs.isKeep5gNr(context)) }
     var carrierOverride by remember { mutableStateOf(FreezePrefs.isCarrierOverrideEnabled(context)) }
-    var presetOverride by remember { mutableStateOf(FreezePrefs.getPresetOverride(context)) }
     var appRulesEnabled by remember { mutableStateOf(FreezePrefs.isAppRulesEnabled(context)) }
     var appRulesPackages by remember { mutableStateOf(FreezePrefs.getAppRulesPackages(context)) }
     var dndSyncEnabled by remember { mutableStateOf(FreezePrefs.isDndSyncEnabled(context)) }
@@ -404,12 +399,9 @@ private fun CallFreezeRoot(
     }
 
     BackHandler(enabled = subPage == SubPage.NONE && currentTab != MainTab.HOME) {
-        openLogsSeq = 0
-        logsOpenedFromHome = false
         currentTab = MainTab.HOME
     }
 
-    val effectivePreset = presetOverride ?: com.callfreeze.app.core.DevicePresetDetector.detectCurrent()
     val backdrop = tintedInsetBg()
     val wallpaperMod = if (meta.hasArt) Modifier.themeScreenWallpaper(meta.themeId, backdrop) else Modifier
 
@@ -475,7 +467,6 @@ private fun CallFreezeRoot(
                                 timerMinutes = timerMinutes,
                                 keep5gNr = keep5gNr,
                                 carrierOverride = carrierOverride,
-                                presetTitle = effectivePreset.title,
                                 onToggleFreeze = {
                                     scope.launch {
                                         val res = CallFreezeController.toggle(context, FreezeReason.MANUAL)
@@ -514,11 +505,7 @@ private fun CallFreezeRoot(
                                     showToast(if (it) "Carrier IMS override fallback enabled" else "Carrier override disabled")
                                 },
                                 onOpenPermissions = { subPage = SubPage.PERMISSIONS },
-                                onOpenLogs = {
-                                    logsOpenedFromHome = true
-                                    openLogsSeq++
-                                    currentTab = MainTab.PRESETS
-                                },
+                                onOpenLogs = { subPage = SubPage.LOGS },
                                 onForceRestore = {
                                     scope.launch {
                                         val res = CallFreezeController.restore(context, FreezeReason.MANUAL)
@@ -591,24 +578,6 @@ private fun CallFreezeRoot(
                                 onOpenPermissions = { subPage = SubPage.PERMISSIONS }
                             )
 
-                            MainTab.PRESETS -> PresetsScreen(
-                                selectedPreset = effectivePreset,
-                                presetIsAuto = presetOverride == null,
-                                openLogsSeq = openLogsSeq,
-                                logsOpenedFromHome = logsOpenedFromHome,
-                                onBackToHomeFromLogs = {
-                                    logsOpenedFromHome = false
-                                    openLogsSeq = 0
-                                    currentTab = MainTab.HOME
-                                },
-                                onSelectPreset = { override ->
-                                    presetOverride = override
-                                    FreezePrefs.setPresetOverride(context, override)
-                                    showToast(override?.title ?: "Auto preset enabled")
-                                },
-                                onToast = { showToast(it) }
-                            )
-
                             MainTab.SETTINGS -> {
                                 val (grantedPerms, totalPerms) = remember(shizukuGranted, rootAvailable, uiState.backendLabel, currentTab, subPage, resumeSeq) {
                                     countGrantedPermissions(context, shizukuGranted || rootAvailable)
@@ -620,6 +589,7 @@ private fun CallFreezeRoot(
                                     totalPermissionsCount = totalPerms,
                                     unlockedThemeCount = unlockedThemeCount,
                                     totalThemeCount = totalThemeCount,
+                                    logsCount = logs.size,
                                     isCheckingUpdate = checkingUpdate,
                                     onTogglePreferRoot = {
                                         preferRoot = it
@@ -632,6 +602,7 @@ private fun CallFreezeRoot(
                                     },
                                     onOpenThemes = { subPage = SubPage.THEMES },
                                     onOpenPermissions = { subPage = SubPage.PERMISSIONS },
+                                    onOpenLogs = { subPage = SubPage.LOGS },
                                     onCheckUpdates = { checkUpdates(manual = true) },
                                     onForceRestore = {
                                         scope.launch {
@@ -648,21 +619,19 @@ private fun CallFreezeRoot(
                 }
             }
 
-            // Floating Glass Pill Navigation Bar (1. Floating Glass)
+            // Floating Glass Pill Navigation Bar (3-tab minimal)
             FloatingGlassNavBar(
                 tabs = MainTab.entries,
                 currentTab = currentTab,
                 onSelectTab = { tab ->
                     if (currentTab != tab) {
-                        openLogsSeq = 0
-                        logsOpenedFromHome = false
                         currentTab = tab
                     }
                 },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(start = 16.dp, end = 16.dp, bottom = 14.dp)
+                    .padding(start = 24.dp, end = 24.dp, bottom = 14.dp)
             )
 
             CallFreezeBottomToast(
@@ -725,6 +694,26 @@ private fun CallFreezeRoot(
                     onRefreshStatus = onRefreshPrivileges,
                     onRequestShizuku = onRequestShizuku,
                     onBack = { if (subPage == SubPage.PERMISSIONS) subPage = SubPage.NONE }
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = subPage == SubPage.LOGS,
+            enter = slideInHorizontally(tween(220)) { it / 4 } + fadeIn(tween(180)),
+            exit = slideOutHorizontally(tween(180)) { it / 4 } + fadeOut(tween(150))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
+            ) {
+                LogsScreen(
+                    onBack = { if (subPage == SubPage.LOGS) subPage = SubPage.NONE }
                 )
             }
         }

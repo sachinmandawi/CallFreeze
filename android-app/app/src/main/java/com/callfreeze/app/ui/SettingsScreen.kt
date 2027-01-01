@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.RestartAlt
@@ -44,11 +45,13 @@ fun SettingsScreen(
     totalPermissionsCount: Int,
     unlockedThemeCount: Int,
     totalThemeCount: Int,
+    logsCount: Int,
     isCheckingUpdate: Boolean,
     onTogglePreferRoot: (Boolean) -> Unit,
     onToggleRebootReapply: (Boolean) -> Unit,
     onOpenThemes: () -> Unit,
     onOpenPermissions: () -> Unit,
+    onOpenLogs: () -> Unit,
     onCheckUpdates: () -> Unit,
     onForceRestore: () -> Unit,
     onToast: (String) -> Unit
@@ -164,6 +167,18 @@ fun SettingsScreen(
 
         CallFreezeSectionTitle("About")
         CallFreezeGroupCard {
+            CallFreezeActionRow(
+                icon = Icons.Rounded.Description,
+                iconBg = iconTintBg(c.cyan, c.isDark),
+                iconTint = c.cyan,
+                title = "Logs",
+                subtitle = "Diagnostics & report",
+                badgeText = "$logsCount",
+                badgeTint = c.cyan,
+                showChevron = true,
+                onClick = onOpenLogs
+            )
+            CallFreezeGroupDivider()
             CallFreezeActionRow(
                 icon = Icons.Rounded.SystemUpdate,
                 iconBg = iconTintBg(c.cyan, c.isDark),

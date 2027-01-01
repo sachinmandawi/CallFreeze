@@ -115,7 +115,6 @@ object FreezePrefs {
 
     private const val KEY_SNAPSHOT = "active_snapshot_json"
     private const val KEY_SIM_MODE = "sim_mode"
-    private const val KEY_PRESET_OVERRIDE = "preset_override"
     private const val KEY_KEEP_5G_NR = "keep_5g_nr"
     private const val KEY_CARRIER_OVERRIDE = "carrier_ims_override"
     private const val KEY_TIMER_MINUTES = "timer_minutes"
@@ -157,20 +156,8 @@ object FreezePrefs {
         prefs(context).edit().putString(KEY_SIM_MODE, mode.name).apply()
     }
 
-    fun getPresetOverride(context: Context): PresetId? {
-        val raw = prefs(context).getString(KEY_PRESET_OVERRIDE, null) ?: return null
-        return runCatching { PresetId.valueOf(raw) }.getOrNull()
-    }
-
-    fun setPresetOverride(context: Context, preset: PresetId?) {
-        prefs(context).edit().apply {
-            if (preset == null) remove(KEY_PRESET_OVERRIDE)
-            else putString(KEY_PRESET_OVERRIDE, preset.name)
-        }.apply()
-    }
-
-    fun getEffectivePreset(context: Context): PresetId =
-        getPresetOverride(context) ?: DevicePresetDetector.detectCurrent()
+    // Auto-detect device handling silently in the background; ignore any legacy manual override.
+    fun getEffectivePreset(context: Context): PresetId = DevicePresetDetector.detectCurrent()
 
     fun isKeep5gNr(context: Context): Boolean = prefs(context).getBoolean(KEY_KEEP_5G_NR, false)
     fun setKeep5gNr(context: Context, enabled: Boolean) = prefs(context).edit().putBoolean(KEY_KEEP_5G_NR, enabled).apply()
