@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryAlert
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.DoNotDisturbOn
+import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.PhonelinkLock
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Button
@@ -73,6 +74,7 @@ fun AutoScreen(
     endMinute: Int,
     scheduleDays: Set<Int>,
     chargingFreezeEnabled: Boolean,
+    autoHealEnabled: Boolean,
     lowBatteryRestoreEnabled: Boolean,
     screenOffRestoreEnabled: Boolean,
     onToggleDndSync: (Boolean) -> Unit,
@@ -80,6 +82,7 @@ fun AutoScreen(
     onUpdateScheduleTimes: (Int, Int, Int, Int) -> Unit,
     onToggleScheduleDay: (Int) -> Unit,
     onToggleChargingFreeze: (Boolean) -> Unit,
+    onToggleAutoHeal: (Boolean) -> Unit,
     onToggleLowBatteryRestore: (Boolean) -> Unit,
     onToggleScreenOffRestore: (Boolean) -> Unit
 ) {
@@ -212,6 +215,16 @@ fun AutoScreen(
                 subtitle = "Freeze on plug-in · Restore on unplug",
                 checked = chargingFreezeEnabled,
                 onCheckedChange = onToggleChargingFreeze
+            )
+            CallFreezeGroupDivider()
+            CallFreezeSwitchRow(
+                icon = Icons.Rounded.HealthAndSafety,
+                iconBg = iconTintBg(c.mint, c.isDark),
+                iconTint = c.mint,
+                title = "Auto-Heal Watchdog",
+                subtitle = "Re-apply if system resets mask",
+                checked = autoHealEnabled,
+                onCheckedChange = onToggleAutoHeal
             )
         }
 

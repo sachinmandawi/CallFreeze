@@ -13,6 +13,9 @@ import kotlinx.coroutines.sync.withLock
 
 object CallFreezeController {
     private val mutex = Mutex()
+    private const val MAX_CONSECUTIVE_HEAL_FAILURES = 3
+    @Volatile
+    private var autoHealConsecutiveFailures = 0
 
     private val _state = MutableStateFlow(FreezeUiState())
     val state: StateFlow<FreezeUiState> = _state.asStateFlow()
@@ -321,6 +324,7 @@ object CallFreezeController {
             }
 
             refreshStateInternal(appCtx, finalSnap, backend)
+            autoHealConsecutiveFailures = 0
             if (partialWarning != null) {
                 AppLogger.w("Controller", "Partial freeze warning: $partialWarning")
                 _state.value = _state.value.copy(lastError = partialWarning)
@@ -424,6 +428,7 @@ object CallFreezeController {
 
             FreezePrefs.setSnapshot(appCtx, null)
             FreezePrefs.setAutoOffAtMillis(appCtx, 0L)
+            autoHealConsecutiveFailures = 0
             ScheduleHelper.cancelAutoOff(appCtx)
             ScheduleHelper.cancelScreenOffRestore(appCtx)
             refreshStateInternal(appCtx, null, backend)
@@ -435,6 +440,71 @@ object CallFreezeController {
             AppLogger.e("Controller", "restore() failed", t)
             _state.value = _state.value.copy(isBusy = false, lastError = t.message)
             Result.failure(t)
+        }
+    }
+
+    /**
+     * Checks active frozen slots for silent OEM mask resets and re-applies freeze if drift is confirmed.
+     * Never fires on unreadable masks, legacy airplane toggle presets, or after 3 consecutive failures.
+     */
+    suspend fun healIfDrifted(context: Context): Boolean = mutex.withLock {
+        val appCtx = context.applicationContext
+        if (!FreezePrefs.isAutoHealEnabled(appCtx)) return@withLock false
+        if (autoHealConsecutiveFailures >= MAX_CONSECUTIVE_HEAL_FAILURES) return@withLock false
+        val snap = FreezePrefs.getSnapshot(appCtx) ?: return@withLock false
+        val preset = runCatching { PresetId.valueOf(snap.presetId) }.getOrNull()
+            ?: FreezePrefs.getEffectivePreset(appCtx)
+        if (preset.isLegacyAirplaneToggle) return@withLock false
+
+        val backend = ShellBackend.resolveBackend(appCtx)
+        if (backend == BackendKind.NONE) return@withLock false
+
+        val targetMask = NetworkMask.targetMask(snap.keep5gNr)
+        val healedSlots = mutableListOf<Int>()
+        var hadFailure = false
+
+        for (slot in snap.activeSlots) {
+            val raw = ShellBackend.execute(
+                appCtx,
+                "cmd phone get-allowed-network-types-for-users -s $slot",
+                timeoutSeconds = 6L,
+                logCommand = false
+            ).getOrNull().orEmpty()
+            val mask = NetworkMask.parse(raw) ?: continue
+            if (NetworkMask.blocksLegacyVoice(mask)) continue
+
+            // Confirmed silent drift — re-apply protection for this slot.
+            if (preset.usesSamsungSwitches) {
+                val suffix = if (slot == 0) "" else "${slot + 1}"
+                val num = if (slot == 0) "" else "$slot"
+                ShellBackend.execute(appCtx, "settings put system voicecall_type$suffix 1")
+                ShellBackend.execute(appCtx, "settings put system videocall_type$suffix 1")
+                ShellBackend.execute(appCtx, "settings put system wifi_call_enable$num 0")
+                ShellBackend.execute(appCtx, "settings put global preferred_network_mode$num ${DevicePresetDetector.NETWORK_MODE_LTE_ONLY}")
+            }
+            ShellBackend.execute(appCtx, "cmd phone ims disable -s $slot", timeoutSeconds = 8L)
+            if (slot in snap.usedCarrierOverrideSlots) {
+                ShellBackend.execute(appCtx, "cmd phone ims set-ims-service -s $slot -c -f 0,1 none", timeoutSeconds = 8L)
+            }
+            val maskRes = ShellBackend.execute(
+                appCtx,
+                "cmd phone set-allowed-network-types-for-users -s $slot $targetMask",
+                timeoutSeconds = 8L
+            )
+            if (maskRes.isSuccess) healedSlots.add(slot) else hadFailure = true
+        }
+
+        if (healedSlots.isNotEmpty()) {
+            autoHealConsecutiveFailures = 0
+            val names = healedSlots.joinToString(", ") { "SIM ${it + 1}" }
+            AppLogger.i("AutoHeal", "Mask drift detected -> re-applied on $names")
+            true
+        } else if (hadFailure) {
+            autoHealConsecutiveFailures++
+            AppLogger.w("AutoHeal", "Re-apply failed ($autoHealConsecutiveFailures/$MAX_CONSECUTIVE_HEAL_FAILURES)")
+            false
+        } else {
+            false
         }
     }
 

@@ -45,6 +45,7 @@ class FreezeMonitorService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var appRuleJob: Job? = null
+    private var autoHealJob: Job? = null
     private var receiversRegistered = false
     private var lastStartId: Int = 0
     private var lastSeenAppPackage: String? = null
@@ -65,6 +66,7 @@ class FreezeMonitorService : Service() {
                 Intent.ACTION_SCREEN_ON -> {
                     ScheduleHelper.cancelScreenOffRestore(applicationContext)
                     ensureAppRulePolling()
+                    ensureAutoHealWatchdog()
                 }
                 Intent.ACTION_SCREEN_OFF -> {
                     stopAppRulePolling()
@@ -118,6 +120,7 @@ class FreezeMonitorService : Service() {
                     val res = CallFreezeController.restore(applicationContext, reason = FreezeReason.MANUAL)
                     restoreFailed = res.isFailure
                     if (res.isSuccess) {
+                        stopAutoHealWatchdog()
                         updateNotification()
                         stopIfNotNeededInternal(startId)
                     } else {
@@ -138,6 +141,7 @@ class FreezeMonitorService : Service() {
         }
 
         ensureAppRulePolling()
+        ensureAutoHealWatchdog()
         return START_STICKY
     }
 
@@ -185,6 +189,7 @@ class FreezeMonitorService : Service() {
                 val res = CallFreezeController.freeze(applicationContext, reason = FreezeReason.CHARGING)
                 if (res.isSuccess) {
                     restoreFailed = false
+                    ensureAutoHealWatchdog()
                     updateNotification()
                 }
             } else if (!connected && snap?.reason == FreezeReason.CHARGING.name) {
@@ -192,6 +197,7 @@ class FreezeMonitorService : Service() {
                 val res = CallFreezeController.restore(applicationContext, reason = FreezeReason.CHARGING)
                 if (res.isSuccess) {
                     restoreFailed = false
+                    stopAutoHealWatchdog()
                     updateNotification()
                     stopIfNotNeededInternal(lastStartId)
                 }
@@ -218,6 +224,7 @@ class FreezeMonitorService : Service() {
             val res = CallFreezeController.restore(applicationContext, reason = FreezeReason.LOW_BATTERY)
             if (res.isSuccess) {
                 restoreFailed = false
+                stopAutoHealWatchdog()
                 postSafetyRestoreAlert("Low Battery ($pct%)", "Calls restored automatically")
                 updateNotification()
                 stopIfNotNeededInternal(lastStartId)
@@ -258,12 +265,14 @@ class FreezeMonitorService : Service() {
                 val res = CallFreezeController.freeze(applicationContext, reason = FreezeReason.DND_SYNC)
                 if (res.isSuccess) {
                     restoreFailed = false
+                    ensureAutoHealWatchdog()
                     updateNotification()
                 }
             } else if (!isDndOn && snap?.reason == FreezeReason.DND_SYNC.name) {
                 val res = CallFreezeController.restore(applicationContext, reason = FreezeReason.DND_SYNC)
                 if (res.isSuccess) {
                     restoreFailed = false
+                    stopAutoHealWatchdog()
                     updateNotification()
                     stopIfNotNeededInternal(lastStartId)
                 }
@@ -305,6 +314,7 @@ class FreezeMonitorService : Service() {
                             if (freezeRes.isSuccess) {
                                 lastSeenAppPackage = fgPkg
                                 restoreFailed = false
+                                ensureAutoHealWatchdog()
                                 updateNotification()
                             }
                         } else {
@@ -321,6 +331,7 @@ class FreezeMonitorService : Service() {
                                 notInRuleSinceMs = 0L
                                 lastSeenAppPackage = fgPkg
                                 restoreFailed = false
+                                stopAutoHealWatchdog()
                                 updateNotification()
                             }
                         }
@@ -341,9 +352,35 @@ class FreezeMonitorService : Service() {
         notInRuleSinceMs = 0L
     }
 
+    private fun ensureAutoHealWatchdog() {
+        if (!FreezePrefs.isAutoHealEnabled(applicationContext) || FreezePrefs.getSnapshot(applicationContext) == null) {
+            stopAutoHealWatchdog()
+            return
+        }
+        if (autoHealJob?.isActive == true) return
+        autoHealJob = scope.launch(Dispatchers.IO) {
+            while (isActive) {
+                delay(FreezePrefs.AUTO_HEAL_INTERVAL_MS)
+                if (!FreezePrefs.isAutoHealEnabled(applicationContext) || FreezePrefs.getSnapshot(applicationContext) == null) {
+                    break
+                }
+                val healed = CallFreezeController.healIfDrifted(applicationContext)
+                if (healed) {
+                    updateNotification()
+                }
+            }
+        }
+    }
+
+    private fun stopAutoHealWatchdog() {
+        autoHealJob?.cancel()
+        autoHealJob = null
+    }
+
     private fun stopIfNotNeededInternal(startId: Int) {
         if (!shouldStayAlive(applicationContext)) {
             stopAppRulePolling()
+            stopAutoHealWatchdog()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelfResult(startId)
         }
@@ -458,6 +495,7 @@ class FreezeMonitorService : Service() {
 
     override fun onDestroy() {
         stopAppRulePolling()
+        stopAutoHealWatchdog()
         unregisterReceivers()
         scope.cancel()
         super.onDestroy()

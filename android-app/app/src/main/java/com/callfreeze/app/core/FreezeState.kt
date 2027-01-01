@@ -126,6 +126,7 @@ object FreezePrefs {
     private const val KEY_APP_RULES_PACKAGES = "app_rules_packages"
     private const val KEY_DND_SYNC = "dnd_sync_enabled"
     private const val KEY_CHARGING_FREEZE = "charging_freeze_enabled"
+    private const val KEY_AUTO_HEAL = "auto_heal_enabled"
     private const val KEY_LOW_BATTERY_RESTORE = "low_battery_restore_enabled"
     private const val KEY_SCREEN_OFF_RESTORE = "screen_off_restore_enabled"
     private const val KEY_SCHEDULE_ENABLED = "schedule_enabled"
@@ -192,12 +193,16 @@ object FreezePrefs {
     fun isChargingFreezeEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_CHARGING_FREEZE, false)
     fun setChargingFreezeEnabled(context: Context, enabled: Boolean) = prefs(context).edit().putBoolean(KEY_CHARGING_FREEZE, enabled).apply()
 
+    fun isAutoHealEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_AUTO_HEAL, false)
+    fun setAutoHealEnabled(context: Context, enabled: Boolean) = prefs(context).edit().putBoolean(KEY_AUTO_HEAL, enabled).apply()
+
     fun isLowBatteryRestoreEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_LOW_BATTERY_RESTORE, false)
     fun setLowBatteryRestoreEnabled(context: Context, enabled: Boolean) = prefs(context).edit().putBoolean(KEY_LOW_BATTERY_RESTORE, enabled).apply()
 
     fun isScreenOffRestoreEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_SCREEN_OFF_RESTORE, false)
     fun setScreenOffRestoreEnabled(context: Context, enabled: Boolean) = prefs(context).edit().putBoolean(KEY_SCREEN_OFF_RESTORE, enabled).apply()
 
+    const val AUTO_HEAL_INTERVAL_MS = 3L * 60L * 1000L
     const val LOW_BATTERY_THRESHOLD_PCT = 15
     const val SCREEN_OFF_RESTORE_DELAY_MS = 15L * 60L * 1000L
 

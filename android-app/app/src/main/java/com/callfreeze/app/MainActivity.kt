@@ -351,6 +351,7 @@ private fun CallFreezeRoot(
     var appRulesPackages by remember { mutableStateOf(FreezePrefs.getAppRulesPackages(context)) }
     var dndSyncEnabled by remember { mutableStateOf(FreezePrefs.isDndSyncEnabled(context)) }
     var chargingFreezeEnabled by remember { mutableStateOf(FreezePrefs.isChargingFreezeEnabled(context)) }
+    var autoHealEnabled by remember { mutableStateOf(FreezePrefs.isAutoHealEnabled(context)) }
     var lowBatteryRestoreEnabled by remember { mutableStateOf(FreezePrefs.isLowBatteryRestoreEnabled(context)) }
     var screenOffRestoreEnabled by remember { mutableStateOf(FreezePrefs.isScreenOffRestoreEnabled(context)) }
     var scheduleEnabled by remember { mutableStateOf(FreezePrefs.isScheduleEnabled(context)) }
@@ -581,6 +582,7 @@ private fun CallFreezeRoot(
                                 endMinute = endMinute,
                                 scheduleDays = scheduleDays,
                                 chargingFreezeEnabled = chargingFreezeEnabled,
+                                autoHealEnabled = autoHealEnabled,
                                 lowBatteryRestoreEnabled = lowBatteryRestoreEnabled,
                                 screenOffRestoreEnabled = screenOffRestoreEnabled,
                                 onToggleDndSync = { enabled ->
@@ -616,6 +618,12 @@ private fun CallFreezeRoot(
                                     if (enabled) FreezeMonitorService.start(context)
                                     else FreezeMonitorService.stopIfNotNeeded(context)
                                     showToast(if (enabled) "Charging Freeze ON" else "Charging Freeze OFF")
+                                },
+                                onToggleAutoHeal = { enabled ->
+                                    autoHealEnabled = enabled
+                                    FreezePrefs.setAutoHealEnabled(context, enabled)
+                                    if (uiState.isActive) FreezeMonitorService.start(context)
+                                    showToast(if (enabled) "Auto-Heal Watchdog ON" else "Auto-Heal Watchdog OFF")
                                 },
                                 onToggleLowBatteryRestore = { enabled ->
                                     lowBatteryRestoreEnabled = enabled
