@@ -491,7 +491,7 @@ private fun CallFreezeRoot(
                                 onSelectTimerMinutes = {
                                     timerMinutes = it
                                     FreezePrefs.setTimerMinutes(context, it)
-                                    showToast(if (it == 0) "Auto-off timer disabled" else "Auto-off set: ${it}m")
+                                    showToast(if (it == 0) "Auto-off timer disabled" else "Auto-off set: ${com.callfreeze.app.ui.formatAutoOffDuration(it)}")
                                 },
                                 onToggleKeep5gNr = {
                                     keep5gNr = it
