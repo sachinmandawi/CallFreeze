@@ -1,8 +1,10 @@
 package com.callfreeze.app
 
+import com.callfreeze.app.core.CallFreezeController
 import com.callfreeze.app.core.NetworkMask
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -32,5 +34,69 @@ class NetworkMaskTest {
         assertTrue(NetworkMask.blocksLegacyVoice(NetworkMask.LTE_NR_ONLY))
         assertTrue(NetworkMask.hasNr(NetworkMask.LTE_NR_ONLY))
         assertEquals("11000001000000000000", NetworkMask.parse("LTE|LTE_CA|NR"))
+    }
+
+    @Test
+    fun verifyStatusDoesNotMislabelLteNrOnlyWithImsOnAsFrozen() {
+        val eval = CallFreezeController.evaluateSlotHealth(
+            slot = 0,
+            mask = NetworkMask.LTE_NR_ONLY,
+            imsRegistered = true,
+            expectedFrozen = false
+        )
+        assertTrue(eval.ok)
+        assertEquals("SIM 1: LTE+NR Only · IMS ON [OK]", eval.line)
+
+        val unknownIms = CallFreezeController.evaluateSlotHealth(
+            slot = 0,
+            mask = NetworkMask.LTE_NR_ONLY,
+            imsRegistered = null,
+            expectedFrozen = false
+        )
+        assertTrue(unknownIms.ok)
+        assertEquals("SIM 1: LTE+NR Only [OK]", unknownIms.line)
+    }
+
+    @Test
+    fun verifyStatusDetectsMismatchAndImsLeak() {
+        val leftover = CallFreezeController.evaluateSlotHealth(
+            slot = 0,
+            mask = NetworkMask.LTE_ONLY,
+            imsRegistered = false,
+            expectedFrozen = false
+        )
+        assertFalse(leftover.ok)
+        assertTrue(leftover.line.contains("Mismatch"))
+
+        val imsLeak = CallFreezeController.evaluateSlotHealth(
+            slot = 0,
+            mask = NetworkMask.LTE_NR_ONLY,
+            imsRegistered = true,
+            expectedFrozen = true
+        )
+        assertFalse(imsLeak.ok)
+        assertTrue(imsLeak.line.contains("IMS ON!"))
+
+        val trueFrozen = CallFreezeController.evaluateSlotHealth(
+            slot = 0,
+            mask = NetworkMask.LTE_ONLY,
+            imsRegistered = false,
+            expectedFrozen = true
+        )
+        assertTrue(trueFrozen.ok)
+        assertEquals("SIM 1: Frozen (LTE+ · IMS Off) [OK]", trueFrozen.line)
+    }
+
+    @Test
+    fun parsesImsRegisteredPerSlotSafely() {
+        val sample = """
+            Phone Id=0
+              mImsRegistered=true
+            Phone Id=1
+              mImsRegistered=false
+        """.trimIndent()
+        assertEquals(true, CallFreezeController.parseImsRegisteredForSlot(sample, 0))
+        assertEquals(false, CallFreezeController.parseImsRegisteredForSlot(sample, 1))
+        assertNull(CallFreezeController.parseImsRegisteredForSlot(sample, 2))
     }
 }

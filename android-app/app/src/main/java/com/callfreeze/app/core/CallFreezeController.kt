@@ -514,6 +514,75 @@ object CallFreezeController {
         val lines: List<String>
     )
 
+    internal data class SlotHealthEvaluation(
+        val ok: Boolean,
+        val line: String
+    )
+
+    internal fun parseImsRegisteredForSlot(dumpsysPhone: String, slot: Int): Boolean? {
+        if (dumpsysPhone.isBlank()) return null
+        val phoneHeaderRegex = Regex("(?i)\\bphone\\s*(?:id)?\\s*[:=]\\s*(\\d+)")
+        val imsStateRegex = Regex("(?i)\\bm?imsRegistered\\s*[:=]\\s*(true|false)\\b")
+        var currentSlot: Int? = null
+        val matches = mutableSetOf<Boolean>()
+        for (line in dumpsysPhone.lineSequence()) {
+            val header = phoneHeaderRegex.find(line)
+            if (header != null) {
+                currentSlot = header.groupValues[1].toIntOrNull()
+            }
+            if (currentSlot == slot) {
+                val stateMatch = imsStateRegex.find(line)
+                if (stateMatch != null) {
+                    matches.add(stateMatch.groupValues[1].equals("true", ignoreCase = true))
+                }
+            }
+        }
+        return if (matches.size == 1) matches.first() else null
+    }
+
+    internal fun evaluateSlotHealth(
+        slot: Int,
+        mask: String?,
+        imsRegistered: Boolean?,
+        expectedFrozen: Boolean
+    ): SlotHealthEvaluation {
+        if (mask == null) {
+            return SlotHealthEvaluation(ok = false, line = "SIM ${slot + 1}: Unreadable mask")
+        }
+        val legacyVoiceBlocked = NetworkMask.blocksLegacyVoice(mask)
+        val nrText = if (NetworkMask.hasNr(mask)) "LTE+NR" else "LTE+"
+        return when {
+            legacyVoiceBlocked && imsRegistered == true -> {
+                if (expectedFrozen) {
+                    SlotHealthEvaluation(ok = false, line = "SIM ${slot + 1}: $nrText Only · IMS ON [IMS ON!]")
+                } else {
+                    SlotHealthEvaluation(ok = true, line = "SIM ${slot + 1}: $nrText Only · IMS ON [OK]")
+                }
+            }
+            legacyVoiceBlocked && imsRegistered == false -> {
+                if (expectedFrozen) {
+                    SlotHealthEvaluation(ok = true, line = "SIM ${slot + 1}: Frozen ($nrText · IMS Off) [OK]")
+                } else {
+                    SlotHealthEvaluation(ok = false, line = "SIM ${slot + 1}: Frozen ($nrText · IMS Off) [Mismatch]")
+                }
+            }
+            legacyVoiceBlocked -> {
+                if (expectedFrozen) {
+                    SlotHealthEvaluation(ok = true, line = "SIM ${slot + 1}: $nrText Only · IMS ? [OK]")
+                } else {
+                    SlotHealthEvaluation(ok = true, line = "SIM ${slot + 1}: $nrText Only [OK]")
+                }
+            }
+            else -> {
+                if (expectedFrozen) {
+                    SlotHealthEvaluation(ok = false, line = "SIM ${slot + 1}: Reachable [Mismatch]")
+                } else {
+                    SlotHealthEvaluation(ok = true, line = "SIM ${slot + 1}: Reachable [OK]")
+                }
+            }
+        }
+    }
+
     suspend fun verifyLiveStatus(context: Context): LiveHealthReport {
         val appCtx = context.applicationContext
         val backend = ShellBackend.resolveBackend(appCtx)
@@ -528,6 +597,13 @@ object CallFreezeController {
         refreshSimInfo(appCtx)
         val presentSlots = _simInfos.value.filter { it.isPresent }.map { it.slot }.ifEmpty { listOf(0, 1) }
         val snap = FreezePrefs.getSnapshot(appCtx)
+        val dumpsysPhone = ShellBackend.execute(
+            appCtx,
+            "dumpsys phone | grep -i -E \"phone ?id|imsRegistered\"",
+            timeoutSeconds = 6L,
+            logCommand = false
+        ).getOrNull().orEmpty()
+
         val lines = mutableListOf<String>()
         var allMatch = true
 
@@ -539,18 +615,11 @@ object CallFreezeController {
                 logCommand = false
             ).getOrNull().orEmpty()
             val mask = NetworkMask.parse(raw)
-            val frozenNow = mask != null && NetworkMask.blocksLegacyVoice(mask)
-            val nrText = if (mask != null && NetworkMask.hasNr(mask)) "LTE+NR" else "LTE+"
+            val imsReg = parseImsRegisteredForSlot(dumpsysPhone, slot)
             val expectedFrozen = snap != null && slot in snap.activeSlots
-            if (mask == null) {
-                lines.add("SIM ${slot + 1}: Unreadable mask")
-                allMatch = false
-            } else {
-                val stateLabel = if (frozenNow) "Frozen ($nrText)" else "Reachable"
-                val mark = if (snap == null || frozenNow == expectedFrozen) "OK" else "Mismatch"
-                if (mark == "Mismatch") allMatch = false
-                lines.add("SIM ${slot + 1}: $stateLabel [$mark]")
-            }
+            val eval = evaluateSlotHealth(slot, mask, imsReg, expectedFrozen)
+            if (!eval.ok) allMatch = false
+            lines.add(eval.line)
         }
         val headline = when {
             !allMatch -> "Check slots"
