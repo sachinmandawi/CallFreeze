@@ -54,7 +54,10 @@ import java.util.Date
 import java.util.Locale
 
 @Composable
-fun LogsScreen(onBack: () -> Unit) {
+fun LogsScreen(
+    onBack: () -> Unit,
+    backEnabled: Boolean = true
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val c = AppThemePalette
@@ -77,7 +80,8 @@ fun LogsScreen(onBack: () -> Unit) {
     CallFreezeSubpageScaffold(
         title = "Logs",
         onBack = onBack,
-        toastMessage = toastMessage
+        toastMessage = toastMessage,
+        backEnabled = backEnabled
     ) {
         // Live Status · Verify Now card (kept cleanly above untouched Copy Report / Clear buttons)
         CallFreezeGroupCard {

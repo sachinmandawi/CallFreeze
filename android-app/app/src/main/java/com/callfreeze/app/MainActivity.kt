@@ -731,7 +731,8 @@ private fun CallFreezeRoot(
                     onUnlockId = onUnlockThemeId,
                     onSetThemeMode = onSetThemeMode,
                     onSelectTheme = onSelectTheme,
-                    onBack = { if (subPage == SubPage.THEMES) subPage = SubPage.NONE }
+                    onBack = { if (subPage == SubPage.THEMES) subPage = SubPage.NONE },
+                    backEnabled = subPage == SubPage.THEMES
                 )
             }
         }
@@ -758,7 +759,8 @@ private fun CallFreezeRoot(
                     shizukuActivityLeftSeq = shizukuActivityLeftSeq,
                     onRefreshStatus = onRefreshPrivileges,
                     onRequestShizuku = onRequestShizuku,
-                    onBack = { if (subPage == SubPage.PERMISSIONS) subPage = SubPage.NONE }
+                    onBack = { if (subPage == SubPage.PERMISSIONS) subPage = SubPage.NONE },
+                    backEnabled = subPage == SubPage.PERMISSIONS
                 )
             }
         }
@@ -778,7 +780,8 @@ private fun CallFreezeRoot(
                     )
             ) {
                 LogsScreen(
-                    onBack = { if (subPage == SubPage.LOGS) subPage = SubPage.NONE }
+                    onBack = { if (subPage == SubPage.LOGS) subPage = SubPage.NONE },
+                    backEnabled = subPage == SubPage.LOGS
                 )
             }
         }

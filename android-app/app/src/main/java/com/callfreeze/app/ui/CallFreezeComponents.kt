@@ -138,6 +138,7 @@ fun CallFreezeSubpageScaffold(
     title: String,
     onBack: () -> Unit,
     toastMessage: String? = null,
+    backEnabled: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val context = LocalContext.current
@@ -146,7 +147,7 @@ fun CallFreezeSubpageScaffold(
     val backdrop = tintedInsetBg()
     val wallpaperMod = if (meta.hasArt) Modifier.themeScreenWallpaper(meta.themeId, backdrop) else Modifier
 
-    BackHandler {
+    BackHandler(enabled = backEnabled) {
         onBack()
     }
 
