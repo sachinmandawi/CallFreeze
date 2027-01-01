@@ -30,16 +30,15 @@ Get the latest signed release APK (`v1.0.4`, `v1 + v2 + v3` signed) from [GitHub
 <p align="center">
   <img src="screenshots/01_CallFreeze_Freeze_Calls_Keep_Data.png" width="185" alt="Freeze Calls, Keep Data" />
   <img src="screenshots/02_CallFreeze_Calls_Frozen_5G_Alive.png" width="185" alt="Calls Frozen, 5G Alive" />
-  <img src="screenshots/03_CallFreeze_Smart_Auto_Freeze.png" width="185" alt="Smart Auto-Freeze" />
-  <img src="screenshots/04_CallFreeze_Device_Safe_Presets.png" width="185" alt="Device-Safe Presets" />
+  <img src="screenshots/03_CallFreeze_Per_App_Auto_Freeze.png" width="185" alt="Per-App Auto Freeze" />
+  <img src="screenshots/04_CallFreeze_Smart_Automation.png" width="185" alt="Smart Automation" />
 </p>
 <p align="center">
-  <img src="screenshots/05_CallFreeze_Live_Activity_Logs.png" width="185" alt="Live Activity Logs" />
-  <img src="screenshots/06_CallFreeze_Root_Shizuku_Safety.png" width="185" alt="Root, Shizuku & Safety" />
-  <img src="screenshots/07_CallFreeze_Color_Themes.png" width="185" alt="44+ Color Themes" />
+  <img src="screenshots/05_CallFreeze_Custom_Auto_Off_Timer.png" width="185" alt="Custom Auto-Off Timer" />
+  <img src="screenshots/06_CallFreeze_Live_Status_And_Logs.png" width="185" alt="Live Status & Logs" />
+  <img src="screenshots/07_CallFreeze_Root_Shizuku_Safety.png" width="185" alt="Root, Shizuku & Safety" />
+  <img src="screenshots/08_CallFreeze_Color_Themes.png" width="185" alt="44+ Color Themes" />
 </p>
-
-<p align="center"><sub>Store preview cards (app v1.0.4 features the minimal 4-tab UI with Slide to Freeze/Restore and silent OEM detection).</sub></p>
 
 ## Features
 
