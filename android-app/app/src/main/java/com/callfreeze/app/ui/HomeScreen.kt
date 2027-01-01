@@ -5,18 +5,20 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,7 +29,6 @@ import androidx.compose.material.icons.rounded.PhoneDisabled
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SimCard
-import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -38,13 +39,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -52,8 +53,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,7 +64,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import com.callfreeze.app.R
 import com.callfreeze.app.core.FreezeUiState
 import com.callfreeze.app.core.SimInfo
 import com.callfreeze.app.core.SimSlotMode
@@ -71,7 +72,8 @@ import com.sachinmandawi.themes.AppThemePalette
 import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.PI
-import kotlin.math.cos
+import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -151,11 +153,18 @@ fun HomeScreen(
             }
         }
 
-        // Minimal CleanBar-style Hero Card (no top Shizuku / preset pills)
+        val simBadgeLabel = when (selectedSimMode) {
+            SimSlotMode.SIM_1 -> "SIM 1"
+            SimSlotMode.SIM_2 -> "SIM 2"
+            SimSlotMode.BOTH -> "SIM 1 + 2"
+        }
+
+        // Minimal icon-free Hero Card with full-width Reachable / Frozen slider
         FreezeHeroCard(
             uiState = uiState,
             elapsedText = elapsedText,
             countdownText = countdownText,
+            simSummary = simBadgeLabel,
             keep5gPreview = keep5gNr,
             onToggle = {
                 if (uiState.backendLabel == "Checking...") return@FreezeHeroCard
@@ -308,42 +317,49 @@ private fun FreezeHeroCard(
     uiState: FreezeUiState,
     elapsedText: String,
     countdownText: String,
+    simSummary: String,
     keep5gPreview: Boolean,
     onToggle: () -> Unit
 ) {
     val c = AppThemePalette
+    val density = LocalDensity.current
     val active = uiState.isActive
     val lifecycleOwner = LocalLifecycleOwner.current
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val latestPressed by rememberUpdatedState(pressed)
 
-    // Frame-clock driven pulse & snowfall so it animates smoothly even when system animation scale is 0.
-    var pulsePhase by remember { mutableFloatStateOf(0f) }
-    var pressScale by remember { mutableFloatStateOf(1f) }
+    // Frame-clock driven slider & snowfall so motion works smoothly even at animator_duration_scale = 0.
+    var sliderPos by remember { mutableFloatStateOf(if (active) 1f else 0f) }
     var snowTimeSec by remember { mutableFloatStateOf(0f) }
     val snowParticles = remember { createSnowParticles() }
-    LaunchedEffect(lifecycleOwner, active, uiState.isBusy) {
-        if (uiState.isBusy) {
-            pulsePhase = 0f
-            pressScale = 1f
+
+    LaunchedEffect(active) {
+        val target = if (active) 1f else 0f
+        if (abs(sliderPos - target) < 0.002f) {
+            sliderPos = target
             return@LaunchedEffect
         }
-        val periodNs = if (active) 2_100_000_000f else 2_200_000_000f
+        var lastNs = 0L
+        while (abs(sliderPos - target) >= 0.002f) {
+            withFrameNanos { nowNs ->
+                if (lastNs != 0L) {
+                    val dt = ((nowNs - lastNs).coerceIn(0L, 64_000_000L)) / 1_000_000_000f
+                    val alpha = 1f - exp(-18f * dt)
+                    sliderPos += (target - sliderPos) * alpha
+                }
+                lastNs = nowNs
+            }
+        }
+        sliderPos = target
+    }
+
+    LaunchedEffect(lifecycleOwner, active, uiState.isBusy) {
+        if (!active || uiState.isBusy) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             var lastNs = 0L
             while (true) {
                 withFrameNanos { nowNs ->
                     if (lastNs != 0L) {
-                        val dtNs = (nowNs - lastNs).coerceIn(0L, 100_000_000L)
-                        val dtSec = dtNs / 1_000_000_000f
-                        pulsePhase = (pulsePhase + dtNs / periodNs) % 1f
-                        if (active) {
-                            snowTimeSec += dtSec
-                        }
-                        val target = if (latestPressed) 0.91f else 1f
-                        val lerpFactor = (dtSec * 16f).coerceIn(0f, 1f)
-                        pressScale += (target - pressScale) * lerpFactor
+                        val dtSec = (nowNs - lastNs).coerceIn(0L, 100_000_000L) / 1_000_000_000f
+                        snowTimeSec += dtSec
                     }
                     lastNs = nowNs
                 }
@@ -358,6 +374,27 @@ private fun FreezeHeroCard(
     }
     val titleColor = if (active) Color.White else c.text
     val subColor = if (active) Color(0xFFCBD5E1) else c.muted
+
+    val badgeText = when {
+        uiState.isBusy -> if (active) "Restoring…" else "Freezing…"
+        active && elapsedText.isNotBlank() -> buildString {
+            append(uiState.activeReason.label)
+            append(" • ")
+            append(elapsedText)
+            if (countdownText.isNotBlank()) append(" • ").append(countdownText)
+        }
+        active -> "Calls Frozen"
+        uiState.backendLabel == "Checking..." -> "Checking…"
+        uiState.backendLabel == "No Access" -> "Access required"
+        else -> "$simSummary · Ready"
+    }
+
+    val dotColor = when {
+        active -> Color(0xFF34D399)
+        uiState.backendLabel == "No Access" -> c.amber
+        uiState.backendLabel == "Checking..." -> c.muted
+        else -> c.mint
+    }
 
     Box(
         modifier = Modifier
@@ -375,173 +412,200 @@ private fun FreezeHeroCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 22.dp),
+                .padding(horizontal = 16.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-        Box(modifier = Modifier.size(134.dp), contentAlignment = Alignment.Center) {
-            if (!uiState.isBusy) {
-                Box(
-                    modifier = Modifier
-                        .size(92.dp)
-                        .graphicsLayer {
-                            val p = pulsePhase
-                            val rs = if (active) 0.85f + 0.80f * p else 1.0f + 0.44f * p
-                            scaleX = rs
-                            scaleY = rs
-                            alpha = (if (active) 0.50f else 0.44f) * (1f - p)
-                        }
-                        .clip(CircleShape)
-                        .border(2.dp, if (active) Color(0xFF34D399) else c.accent, CircleShape)
-                )
-            }
-            Box(
+            // Top status badge
+            Row(
                 modifier = Modifier
-                    .size(102.dp)
-                    .graphicsLayer {
-                        val breathe = if (!active && !uiState.isBusy && !latestPressed) {
-                            1.0f + 0.045f * ((1f - cos(pulsePhase * 2f * PI.toFloat())) * 0.5f)
-                        } else {
-                            1f
-                        }
-                        val s = pressScale * breathe
-                        scaleX = s
-                        scaleY = s
-                    }
                     .clip(CircleShape)
-                    .background(
-                        if (active) Brush.linearGradient(listOf(Color(0xFF10B981), Color(0xFF06B6D4)))
-                        else Brush.linearGradient(listOf(c.pillActive, c.pillActive))
+                    .background(if (active) Color(0x24FFFFFF) else c.pillActive)
+                    .then(
+                        if (!active && !uiState.isBusy && uiState.backendLabel == "No Access") {
+                            Modifier.clickable(onClick = onToggle)
+                        } else {
+                            Modifier
+                        }
                     )
-                    .border(
-                        width = 6.dp,
-                        color = if (active) Color(0x3334D399) else c.accent.copy(alpha = 0.14f),
-                        shape = CircleShape
-                    )
-                    .clickable(interactionSource = interaction, indication = null, enabled = !uiState.isBusy) {
-                        onToggle()
-                    },
-                contentAlignment = Alignment.Center
+                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 if (uiState.isBusy) {
                     CircularProgressIndicator(
-                        color = if (active) Color.White else c.accent,
-                        strokeWidth = 3.dp,
-                        modifier = Modifier.size(34.dp)
+                        color = if (active) Color(0xFF6EE7B7) else c.accent,
+                        strokeWidth = 1.8.dp,
+                        modifier = Modifier.size(11.dp)
                     )
                 } else {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_callfreeze_monochrome),
-                        contentDescription = if (active) "Restore calls" else "Freeze calls",
-                        tint = if (active) Color.White else c.accent,
-                        modifier = Modifier.size(84.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(dotColor)
                     )
                 }
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-
-        Text(
-            text = when {
-                uiState.isBusy -> if (active) "Restoring…" else "Freezing…"
-                active -> "Calls Frozen"
-                else -> "Calls Reachable"
-            },
-            color = titleColor,
-            fontSize = 21.sp,
-            fontWeight = FontWeight.ExtraBold
-        )
-        Spacer(Modifier.height(3.dp))
-        Text(
-            text = when {
-                active -> "Callers blocked · Data ON"
-                uiState.backendLabel == "Checking..." -> "Checking access…"
-                uiState.backendLabel == "No Access" -> "Access required"
-                else -> "Calls active · Data ready"
-            },
-            color = subColor,
-            fontSize = 12.5.sp,
-            textAlign = TextAlign.Center
-        )
-
-        Spacer(Modifier.height(10.dp))
-        Row(
-            modifier = Modifier
-                .clip(CircleShape)
-                .background(if (active) Color(0x22FFFFFF) else c.accent)
-                .then(
-                    if (!active && !uiState.isBusy) Modifier.clickable(onClick = onToggle) else Modifier
-                )
-                .padding(horizontal = if (active) 12.dp else 16.dp, vertical = if (active) 5.dp else 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            if (active && elapsedText.isNotBlank()) {
-                Icon(Icons.Rounded.Timer, null, tint = Color(0xFF6EE7B7), modifier = Modifier.size(13.dp))
-                val label = buildString {
-                    append(uiState.activeReason.label)
-                    append(" • ")
-                    append(elapsedText)
-                    if (countdownText.isNotBlank()) append(" • ").append(countdownText)
-                }
-                Text(label, color = Color(0xFF6EE7B7), fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-            } else if (active) {
-                Text("Calls Frozen", color = Color(0xFF6EE7B7), fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-            } else {
                 Text(
-                    text = when {
-                        uiState.isBusy -> "Freezing…"
-                        uiState.backendLabel == "Checking..." -> "Checking…"
-                        uiState.backendLabel == "No Access" -> "Tap to Allow"
-                        else -> "Tap to Freeze"
-                    },
-                    color = c.onAccent,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Bold
+                    text = badgeText,
+                    color = if (active) Color(0xFF6EE7B7) else c.accent,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
                 )
             }
-        }
 
-        Spacer(Modifier.height(16.dp))
-
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            HeroMetricTile(
-                label = "Calls",
-                value = if (active) "Blocked" else "Active",
-                valueColor = if (active) Color(0xFFFCA5A5) else c.mint,
-                onDark = active,
-                modifier = Modifier.weight(1f)
-            )
-            HeroMetricTile(
-                label = "Data",
-                value = if (active) (if (uiState.keep5gNrActive) "5G + LTE" else "LTE+ ON") else "5G / LTE",
-                valueColor = if (active) Color(0xFF38BDF8) else c.cyan,
-                onDark = active,
-                modifier = Modifier.weight(1f)
-            )
-            HeroMetricTile(
-                label = "Mask",
-                value = if (if (active) uiState.keep5gNrActive else keep5gPreview) "LTE+NR" else "LTE+",
-                valueColor = if (active) Color(0xFF6EE7B7) else c.text,
-                onDark = active,
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        if (!uiState.lastError.isNullOrBlank()) {
             Spacer(Modifier.height(10.dp))
+
             Text(
-                text = uiState.lastError,
-                color = if (active) Color(0xFFFECACA) else c.coral,
-                fontSize = 11.5.sp,
-                textAlign = TextAlign.Center,
+                text = when {
+                    uiState.isBusy -> if (active) "Restoring…" else "Freezing…"
+                    active -> "Calls Frozen"
+                    else -> "Calls Reachable"
+                },
+                color = titleColor,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.4).sp
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = when {
+                    active -> "Callers blocked · Data ON"
+                    uiState.backendLabel == "Checking..." -> "Checking access…"
+                    uiState.backendLabel == "No Access" -> "Tap Frozen to grant access"
+                    else -> "Active · Data ready"
+                },
+                color = subColor,
+                fontSize = 12.sp,
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(Modifier.height(14.dp))
+
+            // Full-width segmented slider toggle: Reachable | Frozen
+            val trackBg = if (active) Color(0x17FFFFFF) else c.surface2
+            val trackBorder = if (active) Color(0x26FFFFFF) else c.line
+            val restingThumb = if (c.isDark) Color(0xFF2B374A) else Color.White
+            val thumbStart = lerp(restingThumb, Color(0xFF10B981), sliderPos)
+            val thumbEnd = lerp(restingThumb, Color(0xFF06B6D4), sliderPos)
+
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (active) Color(0x33EF4444) else iconTintBg(c.coral, c.isDark))
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
-            )
-        }
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(trackBg)
+                    .border(1.dp, trackBorder, RoundedCornerShape(16.dp))
+                    .padding(4.dp)
+            ) {
+                val halfWidth = maxWidth / 2
+                val halfWidthPx = with(density) { halfWidth.toPx() }
+
+                Box(
+                    modifier = Modifier
+                        .width(halfWidth)
+                        .fillMaxHeight()
+                        .graphicsLayer {
+                            translationX = sliderPos * halfWidthPx
+                        }
+                        .shadow(
+                            elevation = if (active) 4.dp else 3.dp,
+                            shape = RoundedCornerShape(12.dp),
+                            ambientColor = Color(0x22000000),
+                            spotColor = Color(0x33000000)
+                        )
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Brush.linearGradient(listOf(thumbStart, thumbEnd)))
+                )
+
+                Row(modifier = Modifier.fillMaxSize()) {
+                    val leftInteraction = remember { MutableInteractionSource() }
+                    val rightInteraction = remember { MutableInteractionSource() }
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(
+                                interactionSource = leftInteraction,
+                                indication = null,
+                                enabled = !uiState.isBusy && active
+                            ) { onToggle() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Reachable",
+                            color = if (!active) c.accent else Color(0xB3E2E8F0),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(
+                                interactionSource = rightInteraction,
+                                indication = null,
+                                enabled = !uiState.isBusy && !active
+                            ) { onToggle() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Frozen",
+                            color = if (active) Color.White else c.muted,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HeroMetricTile(
+                    label = "Calls",
+                    value = if (active) "Blocked" else "Active",
+                    valueColor = if (active) Color(0xFFFCA5A5) else c.mint,
+                    onDark = active,
+                    modifier = Modifier.weight(1f)
+                )
+                HeroMetricTile(
+                    label = "Data",
+                    value = if (active) (if (uiState.keep5gNrActive) "5G + LTE" else "LTE+ ON") else "5G / LTE",
+                    valueColor = if (active) Color(0xFF38BDF8) else c.cyan,
+                    onDark = active,
+                    modifier = Modifier.weight(1f)
+                )
+                HeroMetricTile(
+                    label = "Mask",
+                    value = if (if (active) uiState.keep5gNrActive else keep5gPreview) "LTE+NR" else "LTE+",
+                    valueColor = if (active) Color(0xFF6EE7B7) else c.text,
+                    onDark = active,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            if (!uiState.lastError.isNullOrBlank()) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = uiState.lastError,
+                    color = if (active) Color(0xFFFECACA) else c.coral,
+                    fontSize = 11.5.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (active) Color(0x33EF4444) else iconTintBg(c.coral, c.isDark))
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+            }
         }
     }
 }
