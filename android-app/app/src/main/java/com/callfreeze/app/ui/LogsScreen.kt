@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,9 +18,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.callfreeze.app.core.CallFreezeController
 import com.callfreeze.app.util.AppLogger
 import com.sachinmandawi.themes.AppThemePalette
 import kotlinx.coroutines.Job
@@ -55,6 +60,8 @@ fun LogsScreen(onBack: () -> Unit) {
     val c = AppThemePalette
     val logs by AppLogger.logsFlow.collectAsState()
 
+    var verifying by remember { mutableStateOf(false) }
+    var healthReport by remember { mutableStateOf<CallFreezeController.LiveHealthReport?>(null) }
     var toastMessage by remember { mutableStateOf<String?>(null) }
     var toastJob by remember { mutableStateOf<Job?>(null) }
 
@@ -72,6 +79,103 @@ fun LogsScreen(onBack: () -> Unit) {
         onBack = onBack,
         toastMessage = toastMessage
     ) {
+        // Live Status · Verify Now card (kept cleanly above untouched Copy Report / Clear buttons)
+        CallFreezeGroupCard {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        val rep = healthReport
+                        val iconTint = when {
+                            rep == null -> c.cyan
+                            rep.ok -> c.mint
+                            else -> c.amber
+                        }
+                        Icon(
+                            imageVector = if (rep != null && !rep.ok) Icons.Rounded.Warning else Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            tint = iconTint,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Column {
+                            Text(
+                                text = healthReport?.headline ?: "Live Status",
+                                color = c.text,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (healthReport == null) {
+                                Text(
+                                    text = "Check live SIM mask & access",
+                                    color = c.muted,
+                                    fontSize = 10.5.sp,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .height(32.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(c.pillActive)
+                            .border(1.dp, c.accent.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                            .clickable(enabled = !verifying) {
+                                verifying = true
+                                scope.launch {
+                                    healthReport = CallFreezeController.verifyLiveStatus(context)
+                                    verifying = false
+                                }
+                            }
+                            .padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (verifying) {
+                            CircularProgressIndicator(color = c.accent, strokeWidth = 1.8.dp, modifier = Modifier.size(14.dp))
+                        } else {
+                            Text("Verify Now", color = c.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                    }
+                }
+                val rep = healthReport
+                if (rep != null && rep.lines.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(c.surface2)
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        rep.lines.forEach { line ->
+                            Text(
+                                text = line,
+                                color = if (rep.ok) c.mint else c.amber,
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
         CallFreezeGroupCard {
             Column(
                 modifier = Modifier.padding(14.dp),
@@ -125,6 +229,7 @@ fun LogsScreen(onBack: () -> Unit) {
                             .border(1.dp, c.line, RoundedCornerShape(11.dp))
                             .clickable {
                                 AppLogger.clearLogs()
+                                AppLogger.wipePersistedCrash(context)
                                 showToast("Logs cleared")
                             }
                             .padding(horizontal = 12.dp),

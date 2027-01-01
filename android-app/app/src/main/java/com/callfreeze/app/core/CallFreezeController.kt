@@ -235,6 +235,7 @@ object CallFreezeController {
             // 2. Apply freeze commands
             val maskToApply = NetworkMask.targetMask(keep5gNr)
             var appliedAtLeastOne = false
+            val failedSlots = mutableListOf<Int>()
             var lastFailure: String? = null
 
             if (preset.isLegacyAirplaneToggle) {
@@ -264,8 +265,15 @@ object CallFreezeController {
                         "cmd phone set-allowed-network-types-for-users -s $slot $maskToApply",
                         timeoutSeconds = 8L
                     )
-                    if (imsRes.isSuccess || maskRes.isSuccess) appliedAtLeastOne = true
-                    if (maskRes.isFailure) lastFailure = maskRes.exceptionOrNull()?.message
+                    if (imsRes.isSuccess || maskRes.isSuccess) {
+                        appliedAtLeastOne = true
+                    } else {
+                        failedSlots.add(slot)
+                    }
+                    if (maskRes.isFailure) {
+                        lastFailure = maskRes.exceptionOrNull()?.message
+                        if (slot !in failedSlots) failedSlots.add(slot)
+                    }
                 }
                 if (preset.usesSamsungSwitches) {
                     ShellBackend.execute(appCtx, "settings put global volte_vt_enabled 0")
@@ -291,6 +299,11 @@ object CallFreezeController {
                 return Result.failure(RuntimeException(msg))
             }
 
+            val partialWarning = if (failedSlots.isNotEmpty() && failedSlots.size < targetSlots.size) {
+                val names = failedSlots.joinToString(", ") { "SIM ${it + 1}" }
+                "$names mask failed — check Logs"
+            } else null
+
             val finalSnap = earlySnap.copy(
                 disabledPackages = disabledPkgs.toList(),
                 usedCarrierOverrideSlots = overrideSlots.toList()
@@ -308,6 +321,10 @@ object CallFreezeController {
             }
 
             refreshStateInternal(appCtx, finalSnap, backend)
+            if (partialWarning != null) {
+                AppLogger.w("Controller", "Partial freeze warning: $partialWarning")
+                _state.value = _state.value.copy(lastError = partialWarning)
+            }
             AppLogger.i("Controller", "CallFreeze ON slots=$activeSlotsMerged reason=${reason.name} keep5g=$keep5gNr")
             Result.success(Unit)
         } catch (ce: CancellationException) {
@@ -348,17 +365,23 @@ object CallFreezeController {
         return try {
             if (snap != null) {
                 for (pkg in snap.disabledPackages) {
-                    ShellBackend.execute(appCtx, "pm enable $pkg", timeoutSeconds = 6L)
+                    val enableRes = ShellBackend.execute(appCtx, "pm enable $pkg", timeoutSeconds = 6L)
+                    if (enableRes.isFailure) {
+                        AppLogger.w("Controller", "Failed to re-enable $pkg: ${enableRes.exceptionOrNull()?.message}")
+                    }
                 }
                 for ((key, value) in snap.savedSettings) {
                     val idx = key.indexOf(':')
                     if (idx > 0) {
                         val ns = key.substring(0, idx)
                         val name = key.substring(idx + 1)
-                        if (value == FreezeSnapshot.NULL_SENTINEL) {
+                        val setRes = if (value == FreezeSnapshot.NULL_SENTINEL) {
                             ShellBackend.execute(appCtx, "settings delete $ns $name", timeoutSeconds = 6L)
                         } else {
                             ShellBackend.execute(appCtx, "settings put $ns $name ${shellQuote(value)}", timeoutSeconds = 6L)
+                        }
+                        if (setRes.isFailure) {
+                            AppLogger.w("Controller", "Failed to restore setting $ns:$name: ${setRes.exceptionOrNull()?.message}")
                         }
                     }
                 }
@@ -402,6 +425,7 @@ object CallFreezeController {
             FreezePrefs.setSnapshot(appCtx, null)
             FreezePrefs.setAutoOffAtMillis(appCtx, 0L)
             ScheduleHelper.cancelAutoOff(appCtx)
+            ScheduleHelper.cancelScreenOffRestore(appCtx)
             refreshStateInternal(appCtx, null, backend)
             AppLogger.i("Controller", "CallFreeze OFF (exact restore) reason=${reason.name}")
             Result.success(Unit)
@@ -412,6 +436,59 @@ object CallFreezeController {
             _state.value = _state.value.copy(isBusy = false, lastError = t.message)
             Result.failure(t)
         }
+    }
+
+    data class LiveHealthReport(
+        val ok: Boolean,
+        val headline: String,
+        val lines: List<String>
+    )
+
+    suspend fun verifyLiveStatus(context: Context): LiveHealthReport {
+        val appCtx = context.applicationContext
+        val backend = ShellBackend.resolveBackend(appCtx)
+        if (backend == BackendKind.NONE) {
+            AppLogger.w("Verify", "No Shizuku or Root access")
+            return LiveHealthReport(
+                ok = false,
+                headline = "No Access",
+                lines = listOf("Shizuku or Root permission required")
+            )
+        }
+        refreshSimInfo(appCtx)
+        val presentSlots = _simInfos.value.filter { it.isPresent }.map { it.slot }.ifEmpty { listOf(0, 1) }
+        val snap = FreezePrefs.getSnapshot(appCtx)
+        val lines = mutableListOf<String>()
+        var allMatch = true
+
+        for (slot in presentSlots) {
+            val raw = ShellBackend.execute(
+                appCtx,
+                "cmd phone get-allowed-network-types-for-users -s $slot",
+                timeoutSeconds = 6L,
+                logCommand = false
+            ).getOrNull().orEmpty()
+            val mask = NetworkMask.parse(raw)
+            val frozenNow = mask != null && NetworkMask.blocksLegacyVoice(mask)
+            val nrText = if (mask != null && NetworkMask.hasNr(mask)) "LTE+NR" else "LTE+"
+            val expectedFrozen = snap != null && slot in snap.activeSlots
+            if (mask == null) {
+                lines.add("SIM ${slot + 1}: Unreadable mask")
+                allMatch = false
+            } else {
+                val stateLabel = if (frozenNow) "Frozen ($nrText)" else "Reachable"
+                val mark = if (snap == null || frozenNow == expectedFrozen) "OK" else "Mismatch"
+                if (mark == "Mismatch") allMatch = false
+                lines.add("SIM ${slot + 1}: $stateLabel [$mark]")
+            }
+        }
+        val headline = when {
+            !allMatch -> "Check slots"
+            snap != null -> "Frozen · Verified"
+            else -> "Reachable · Verified"
+        }
+        AppLogger.i("Verify", "$headline | ${lines.joinToString(" · ")}")
+        return LiveHealthReport(ok = allMatch, headline = headline, lines = lines)
     }
 
     private suspend fun captureSetting(

@@ -16,6 +16,9 @@ enum class FreezeReason(val label: String) {
     SCHEDULE("Schedule"),
     APP_RULE("App Rule"),
     DND_SYNC("DND Sync"),
+    CHARGING("Charging"),
+    LOW_BATTERY("Battery"),
+    SCREEN_OFF("Screen Off"),
     TILE("QS Tile")
 }
 
@@ -122,6 +125,9 @@ object FreezePrefs {
     private const val KEY_APP_RULES_ENABLED = "app_rules_enabled"
     private const val KEY_APP_RULES_PACKAGES = "app_rules_packages"
     private const val KEY_DND_SYNC = "dnd_sync_enabled"
+    private const val KEY_CHARGING_FREEZE = "charging_freeze_enabled"
+    private const val KEY_LOW_BATTERY_RESTORE = "low_battery_restore_enabled"
+    private const val KEY_SCREEN_OFF_RESTORE = "screen_off_restore_enabled"
     private const val KEY_SCHEDULE_ENABLED = "schedule_enabled"
     private const val KEY_START_HOUR = "schedule_start_hour"
     private const val KEY_START_MINUTE = "schedule_start_minute"
@@ -182,6 +188,18 @@ object FreezePrefs {
 
     fun isDndSyncEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_DND_SYNC, false)
     fun setDndSyncEnabled(context: Context, enabled: Boolean) = prefs(context).edit().putBoolean(KEY_DND_SYNC, enabled).apply()
+
+    fun isChargingFreezeEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_CHARGING_FREEZE, false)
+    fun setChargingFreezeEnabled(context: Context, enabled: Boolean) = prefs(context).edit().putBoolean(KEY_CHARGING_FREEZE, enabled).apply()
+
+    fun isLowBatteryRestoreEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_LOW_BATTERY_RESTORE, false)
+    fun setLowBatteryRestoreEnabled(context: Context, enabled: Boolean) = prefs(context).edit().putBoolean(KEY_LOW_BATTERY_RESTORE, enabled).apply()
+
+    fun isScreenOffRestoreEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_SCREEN_OFF_RESTORE, false)
+    fun setScreenOffRestoreEnabled(context: Context, enabled: Boolean) = prefs(context).edit().putBoolean(KEY_SCREEN_OFF_RESTORE, enabled).apply()
+
+    const val LOW_BATTERY_THRESHOLD_PCT = 15
+    const val SCREEN_OFF_RESTORE_DELAY_MS = 15L * 60L * 1000L
 
     fun isScheduleEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_SCHEDULE_ENABLED, false)
     fun setScheduleEnabled(context: Context, enabled: Boolean) = prefs(context).edit().putBoolean(KEY_SCHEDULE_ENABLED, enabled).apply()

@@ -1,6 +1,7 @@
 package com.callfreeze.app
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
@@ -41,6 +42,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Settings
@@ -87,6 +89,7 @@ import com.callfreeze.app.core.ShellBackend
 import com.callfreeze.app.core.SimSlotMode
 import com.callfreeze.app.service.FreezeMonitorService
 import com.callfreeze.app.shizuku.ShizukuManager
+import com.callfreeze.app.ui.AutoScreen
 import com.callfreeze.app.ui.CallFreezeBottomToast
 import com.callfreeze.app.ui.HomeScreen
 import com.callfreeze.app.ui.LogsScreen
@@ -121,7 +124,8 @@ import java.io.File
 
 private enum class MainTab(val label: String, val icon: ImageVector?) {
     HOME("Freeze", null),
-    RULES("Rules", Icons.Rounded.Apps),
+    APPS("Apps", Icons.Rounded.Apps),
+    AUTO("Auto", Icons.Rounded.Bolt),
     SETTINGS("Settings", Icons.Rounded.Settings)
 }
 
@@ -135,6 +139,7 @@ class MainActivity : ComponentActivity() {
     private var shizukuResultSeq by mutableIntStateOf(0)
     private var shizukuActivityLeftSeq by mutableIntStateOf(0)
     private var resumeSeq by mutableIntStateOf(0)
+    private var openUpdateCheckSeq by mutableIntStateOf(0)
     private var pendingShizukuPromptAfterNotif = false
 
     private val initialNotifLauncher =
@@ -216,6 +221,7 @@ class MainActivity : ComponentActivity() {
                     shizukuResultSeq = shizukuResultSeq,
                     shizukuActivityLeftSeq = shizukuActivityLeftSeq,
                     resumeSeq = resumeSeq,
+                    openUpdateCheckSeq = openUpdateCheckSeq,
                     onRefreshPrivileges = { refreshPrivilegeState() },
                     onRequestShizuku = { ShizukuManager.requestPermission() },
                     onUnlockThemeId = { unlockMgr.unlock(it) },
@@ -231,7 +237,20 @@ class MainActivity : ComponentActivity() {
                 UpdateNotificationHelper.schedulePeriodicCheck(this)
                 AdsManager.initialize(this)
                 maybeRequestInitialPermissions()
+                if (intent?.getBooleanExtra(UpdateNotificationHelper.EXTRA_OPEN_UPDATE_CHECK, false) == true) {
+                    intent.removeExtra(UpdateNotificationHelper.EXTRA_OPEN_UPDATE_CHECK)
+                    openUpdateCheckSeq++
+                }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(UpdateNotificationHelper.EXTRA_OPEN_UPDATE_CHECK, false)) {
+            intent.removeExtra(UpdateNotificationHelper.EXTRA_OPEN_UPDATE_CHECK)
+            openUpdateCheckSeq++
         }
     }
 
@@ -305,6 +324,7 @@ private fun CallFreezeRoot(
     shizukuResultSeq: Int,
     shizukuActivityLeftSeq: Int,
     resumeSeq: Int,
+    openUpdateCheckSeq: Int,
     onRefreshPrivileges: () -> Unit,
     onRequestShizuku: () -> com.callfreeze.app.shizuku.ShizukuPermissionRequestResult,
     onUnlockThemeId: (String) -> Unit,
@@ -330,6 +350,9 @@ private fun CallFreezeRoot(
     var appRulesEnabled by remember { mutableStateOf(FreezePrefs.isAppRulesEnabled(context)) }
     var appRulesPackages by remember { mutableStateOf(FreezePrefs.getAppRulesPackages(context)) }
     var dndSyncEnabled by remember { mutableStateOf(FreezePrefs.isDndSyncEnabled(context)) }
+    var chargingFreezeEnabled by remember { mutableStateOf(FreezePrefs.isChargingFreezeEnabled(context)) }
+    var lowBatteryRestoreEnabled by remember { mutableStateOf(FreezePrefs.isLowBatteryRestoreEnabled(context)) }
+    var screenOffRestoreEnabled by remember { mutableStateOf(FreezePrefs.isScreenOffRestoreEnabled(context)) }
     var scheduleEnabled by remember { mutableStateOf(FreezePrefs.isScheduleEnabled(context)) }
     var startHour by remember { mutableIntStateOf(FreezePrefs.getStartHour(context)) }
     var startMinute by remember { mutableIntStateOf(FreezePrefs.getStartMinute(context)) }
@@ -358,6 +381,10 @@ private fun CallFreezeRoot(
 
     LaunchedEffect(Unit) {
         CallFreezeController.refreshState(context)
+    }
+
+    LaunchedEffect(openUpdateCheckSeq) {
+        if (openUpdateCheckSeq > 0) checkUpdates(manual = true)
     }
 
     LaunchedEffect(simInfos) {
@@ -486,7 +513,8 @@ private fun CallFreezeRoot(
                                 onSelectSimMode = {
                                     simMode = it
                                     FreezePrefs.setSimSlotMode(context, it)
-                                    showToast("Target: ${it.label}")
+                                    val hint = if (uiState.isActive) " · Applies next freeze" else ""
+                                    showToast("Target: ${it.label}$hint")
                                 },
                                 onSelectTimerMinutes = {
                                     timerMinutes = it
@@ -496,7 +524,8 @@ private fun CallFreezeRoot(
                                 onToggleKeep5gNr = {
                                     keep5gNr = it
                                     FreezePrefs.setKeep5gNr(context, it)
-                                    showToast(if (it) "Experimental 5G NR mask enabled" else "Safe LTE+ mask selected")
+                                    val hint = if (uiState.isActive) " · Applies next freeze" else ""
+                                    showToast((if (it) "Experimental 5G NR mask enabled" else "Safe LTE+ mask selected") + hint)
                                 },
                                 onToggleCarrierOverride = {
                                     carrierOverride = it
@@ -514,16 +543,9 @@ private fun CallFreezeRoot(
                                 }
                             )
 
-                            MainTab.RULES -> RulesScreen(
+                            MainTab.APPS -> RulesScreen(
                                 appRulesEnabled = appRulesEnabled,
                                 selectedPackages = appRulesPackages,
-                                dndSyncEnabled = dndSyncEnabled,
-                                scheduleEnabled = scheduleEnabled,
-                                startHour = startHour,
-                                startMinute = startMinute,
-                                endHour = endHour,
-                                endMinute = endMinute,
-                                scheduleDays = scheduleDays,
                                 hasBackendAccess = shizukuGranted || rootAvailable,
                                 onToggleAppRules = { enabled ->
                                     appRulesEnabled = enabled
@@ -547,6 +569,20 @@ private fun CallFreezeRoot(
                                     FreezeMonitorService.stopIfNotNeeded(context)
                                     showToast("Cleared all apps")
                                 },
+                                onOpenPermissions = { subPage = SubPage.PERMISSIONS }
+                            )
+
+                            MainTab.AUTO -> AutoScreen(
+                                dndSyncEnabled = dndSyncEnabled,
+                                scheduleEnabled = scheduleEnabled,
+                                startHour = startHour,
+                                startMinute = startMinute,
+                                endHour = endHour,
+                                endMinute = endMinute,
+                                scheduleDays = scheduleDays,
+                                chargingFreezeEnabled = chargingFreezeEnabled,
+                                lowBatteryRestoreEnabled = lowBatteryRestoreEnabled,
+                                screenOffRestoreEnabled = screenOffRestoreEnabled,
                                 onToggleDndSync = { enabled ->
                                     dndSyncEnabled = enabled
                                     FreezePrefs.setDndSyncEnabled(context, enabled)
@@ -574,7 +610,30 @@ private fun CallFreezeRoot(
                                     FreezePrefs.setScheduleDays(context, next)
                                     if (scheduleEnabled) ScheduleHelper.scheduleDailyWindow(context)
                                 },
-                                onOpenPermissions = { subPage = SubPage.PERMISSIONS }
+                                onToggleChargingFreeze = { enabled ->
+                                    chargingFreezeEnabled = enabled
+                                    FreezePrefs.setChargingFreezeEnabled(context, enabled)
+                                    if (enabled) FreezeMonitorService.start(context)
+                                    else FreezeMonitorService.stopIfNotNeeded(context)
+                                    showToast(if (enabled) "Charging Freeze ON" else "Charging Freeze OFF")
+                                },
+                                onToggleLowBatteryRestore = { enabled ->
+                                    lowBatteryRestoreEnabled = enabled
+                                    FreezePrefs.setLowBatteryRestoreEnabled(context, enabled)
+                                    if (enabled) FreezeMonitorService.start(context)
+                                    else FreezeMonitorService.stopIfNotNeeded(context)
+                                    showToast(if (enabled) "Low-Battery Restore ON" else "Low-Battery Restore OFF")
+                                },
+                                onToggleScreenOffRestore = { enabled ->
+                                    screenOffRestoreEnabled = enabled
+                                    FreezePrefs.setScreenOffRestoreEnabled(context, enabled)
+                                    if (enabled) FreezeMonitorService.start(context)
+                                    else {
+                                        ScheduleHelper.cancelScreenOffRestore(context)
+                                        FreezeMonitorService.stopIfNotNeeded(context)
+                                    }
+                                    showToast(if (enabled) "Screen-Off Restore ON" else "Screen-Off Restore OFF")
+                                }
                             )
 
                             MainTab.SETTINGS -> {
@@ -617,7 +676,7 @@ private fun CallFreezeRoot(
                 }
             }
 
-            // Floating Glass Pill Navigation Bar (3-tab minimal)
+            // Floating Glass Pill Navigation Bar (4-tab: Freeze · Apps · Auto · Settings)
             FloatingGlassNavBar(
                 tabs = MainTab.entries,
                 currentTab = currentTab,
@@ -629,7 +688,7 @@ private fun CallFreezeRoot(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(start = 24.dp, end = 24.dp, bottom = 14.dp)
+                    .padding(start = 16.dp, end = 16.dp, bottom = 14.dp)
             )
 
             CallFreezeBottomToast(

@@ -15,6 +15,7 @@ object UpdateNotificationHelper {
     const val CHANNEL_ID = "callfreeze_updates"
     const val NOTIF_ID = 4001
     const val ACTION_CHECK_UPDATE = "com.callfreeze.app.action.CHECK_UPDATE"
+    const val EXTRA_OPEN_UPDATE_CHECK = "com.callfreeze.app.extra.OPEN_UPDATE_CHECK"
     private const val CHECK_INTERVAL_MS = 12L * 60L * 60L * 1000L
 
     fun ensureChannel(context: Context) {
@@ -53,6 +54,7 @@ object UpdateNotificationHelper {
             402,
             Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(EXTRA_OPEN_UPDATE_CHECK, true)
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )

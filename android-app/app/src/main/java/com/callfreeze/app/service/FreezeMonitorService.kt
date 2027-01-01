@@ -10,9 +10,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.os.BatteryManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.callfreeze.app.MainActivity
@@ -22,6 +24,7 @@ import com.callfreeze.app.core.FreezePrefs
 import com.callfreeze.app.core.FreezeReason
 import com.callfreeze.app.core.ShellBackend
 import com.callfreeze.app.util.AppLogger
+import com.callfreeze.app.util.ScheduleHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -45,15 +48,42 @@ class FreezeMonitorService : Service() {
     private var receiversRegistered = false
     private var lastStartId: Int = 0
     private var lastSeenAppPackage: String? = null
+    private var notInRuleSinceMs: Long = 0L
+    private var lowBatteryLastTryMs: Long = 0L
     private var restoreFailed = false
 
     private val resumedRegex = Regex("(?:topResumedActivity|mResumedActivity)[^{]*\\{[^\\s]+\\s+[^\\s]+\\s+([^/\\s]+)/")
+    private val transientOverlayPackages = setOf(
+        "com.android.systemui",
+        "com.android.permissioncontroller",
+        "com.google.android.permissioncontroller"
+    )
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
-                Intent.ACTION_SCREEN_ON -> ensureAppRulePolling()
-                Intent.ACTION_SCREEN_OFF -> stopAppRulePolling()
+                Intent.ACTION_SCREEN_ON -> {
+                    ScheduleHelper.cancelScreenOffRestore(applicationContext)
+                    ensureAppRulePolling()
+                }
+                Intent.ACTION_SCREEN_OFF -> {
+                    stopAppRulePolling()
+                    if (FreezePrefs.isScreenOffRestoreEnabled(applicationContext) &&
+                        FreezePrefs.getSnapshot(applicationContext) != null
+                    ) {
+                        ScheduleHelper.scheduleScreenOffRestore(applicationContext)
+                    }
+                }
+            }
+        }
+    }
+
+    private val powerReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_POWER_CONNECTED -> handlePowerChanged(connected = true)
+                Intent.ACTION_POWER_DISCONNECTED -> handlePowerChanged(connected = false)
+                Intent.ACTION_BATTERY_CHANGED -> handleBatteryChanged(intent)
             }
         }
     }
@@ -130,6 +160,12 @@ class FreezeMonitorService : Service() {
         ContextCompat.registerReceiver(this, screenReceiver, screenFilter, ContextCompat.RECEIVER_NOT_EXPORTED)
         val dndFilter = IntentFilter(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED)
         ContextCompat.registerReceiver(this, dndReceiver, dndFilter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        val powerFilter = IntentFilter().apply {
+            addAction(Intent.ACTION_POWER_CONNECTED)
+            addAction(Intent.ACTION_POWER_DISCONNECTED)
+            addAction(Intent.ACTION_BATTERY_CHANGED)
+        }
+        ContextCompat.registerReceiver(this, powerReceiver, powerFilter, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
     private fun unregisterReceivers() {
@@ -137,6 +173,79 @@ class FreezeMonitorService : Service() {
         receiversRegistered = false
         runCatching { unregisterReceiver(screenReceiver) }
         runCatching { unregisterReceiver(dndReceiver) }
+        runCatching { unregisterReceiver(powerReceiver) }
+    }
+
+    private fun handlePowerChanged(connected: Boolean) {
+        if (!FreezePrefs.isChargingFreezeEnabled(applicationContext)) return
+        scope.launch {
+            val snap = FreezePrefs.getSnapshot(applicationContext)
+            if (connected && snap == null) {
+                AppLogger.i("Charging", "Charger connected -> auto-freezing calls")
+                val res = CallFreezeController.freeze(applicationContext, reason = FreezeReason.CHARGING)
+                if (res.isSuccess) {
+                    restoreFailed = false
+                    updateNotification()
+                }
+            } else if (!connected && snap?.reason == FreezeReason.CHARGING.name) {
+                AppLogger.i("Charging", "Charger unplugged -> restoring calls")
+                val res = CallFreezeController.restore(applicationContext, reason = FreezeReason.CHARGING)
+                if (res.isSuccess) {
+                    restoreFailed = false
+                    updateNotification()
+                    stopIfNotNeededInternal(lastStartId)
+                }
+            }
+        }
+    }
+
+    private fun handleBatteryChanged(intent: Intent) {
+        if (!FreezePrefs.isLowBatteryRestoreEnabled(applicationContext)) return
+        if (FreezePrefs.getSnapshot(applicationContext) == null) return
+        val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+        if (status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL) return
+        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+        if (level < 0) return
+        val pct = (level * 100) / scale
+        if (pct > FreezePrefs.LOW_BATTERY_THRESHOLD_PCT) return
+        val now = SystemClock.elapsedRealtime()
+        if (now - lowBatteryLastTryMs < 60_000L) return
+        lowBatteryLastTryMs = now
+        scope.launch {
+            if (FreezePrefs.getSnapshot(applicationContext) == null) return@launch
+            AppLogger.i("BatteryGuard", "Low battery ($pct%) -> auto-restoring calls")
+            val res = CallFreezeController.restore(applicationContext, reason = FreezeReason.LOW_BATTERY)
+            if (res.isSuccess) {
+                restoreFailed = false
+                postSafetyRestoreAlert("Low Battery ($pct%)", "Calls restored automatically")
+                updateNotification()
+                stopIfNotNeededInternal(lastStartId)
+            }
+        }
+    }
+
+    private fun postSafetyRestoreAlert(title: String, body: String) {
+        ensureChannel(applicationContext)
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val pi = PendingIntent.getActivity(
+            this,
+            308,
+            Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notif = NotificationCompat.Builder(this, ALERTS_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_callfreeze_logo_mono)
+            .setColor(BRAND_COLOR)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(pi)
+            .build()
+        try { nm.notify(3008, notif) } catch (_: SecurityException) {}
     }
 
     private fun handleDndChanged() {
@@ -185,26 +294,38 @@ class FreezeMonitorService : Service() {
                     logCommand = false
                 ).getOrNull().orEmpty()
                 val fgPkg = resumedRegex.find(res)?.groupValues?.getOrNull(1)
-                if (!fgPkg.isNullOrBlank() && fgPkg != lastSeenAppPackage) {
+                if (!fgPkg.isNullOrBlank() && fgPkg !in transientOverlayPackages && fgPkg != packageName) {
                     val shouldFreeze = fgPkg in targets
                     val snap = FreezePrefs.getSnapshot(applicationContext)
-                    if (shouldFreeze && snap == null) {
-                        AppLogger.i("AppRules", "Entered $fgPkg -> auto-freezing calls")
-                        val freezeRes = CallFreezeController.freeze(applicationContext, reason = FreezeReason.APP_RULE)
-                        if (freezeRes.isSuccess) {
+                    if (shouldFreeze) {
+                        notInRuleSinceMs = 0L
+                        if (snap == null) {
+                            AppLogger.i("AppRules", "Entered $fgPkg -> auto-freezing calls")
+                            val freezeRes = CallFreezeController.freeze(applicationContext, reason = FreezeReason.APP_RULE)
+                            if (freezeRes.isSuccess) {
+                                lastSeenAppPackage = fgPkg
+                                restoreFailed = false
+                                updateNotification()
+                            }
+                        } else {
                             lastSeenAppPackage = fgPkg
-                            restoreFailed = false
-                            updateNotification()
                         }
-                    } else if (!shouldFreeze && fgPkg != packageName && snap?.reason == FreezeReason.APP_RULE.name) {
-                        AppLogger.i("AppRules", "Left rule app (now $fgPkg) -> restoring exact state")
-                        val restoreRes = CallFreezeController.restore(applicationContext, reason = FreezeReason.APP_RULE)
-                        if (restoreRes.isSuccess) {
-                            lastSeenAppPackage = fgPkg
-                            restoreFailed = false
-                            updateNotification()
+                    } else if (snap?.reason == FreezeReason.APP_RULE.name) {
+                        val now = SystemClock.elapsedRealtime()
+                        if (notInRuleSinceMs == 0L) {
+                            notInRuleSinceMs = now
+                        } else if (now - notInRuleSinceMs >= APP_RULE_EXIT_GRACE_MS) {
+                            AppLogger.i("AppRules", "Left rule app (now $fgPkg) -> restoring exact state")
+                            val restoreRes = CallFreezeController.restore(applicationContext, reason = FreezeReason.APP_RULE)
+                            if (restoreRes.isSuccess) {
+                                notInRuleSinceMs = 0L
+                                lastSeenAppPackage = fgPkg
+                                restoreFailed = false
+                                updateNotification()
+                            }
                         }
                     } else {
+                        notInRuleSinceMs = 0L
                         lastSeenAppPackage = fgPkg
                     }
                 }
@@ -217,6 +338,7 @@ class FreezeMonitorService : Service() {
         appRuleJob?.cancel()
         appRuleJob = null
         lastSeenAppPackage = null
+        notInRuleSinceMs = 0L
     }
 
     private fun stopIfNotNeededInternal(startId: Int) {
@@ -320,9 +442,12 @@ class FreezeMonitorService : Service() {
         } else {
             val reasons = buildList {
                 if (FreezePrefs.isAppRulesEnabled(applicationContext) && FreezePrefs.getAppRulesPackages(applicationContext).isNotEmpty()) {
-                    add("App Rules")
+                    add("Apps")
                 }
-                if (FreezePrefs.isDndSyncEnabled(applicationContext)) add("DND Sync")
+                if (FreezePrefs.isDndSyncEnabled(applicationContext)) add("DND")
+                if (FreezePrefs.isChargingFreezeEnabled(applicationContext)) add("Charging")
+                if (FreezePrefs.isLowBatteryRestoreEnabled(applicationContext)) add("Battery")
+                if (FreezePrefs.isScreenOffRestoreEnabled(applicationContext)) add("Screen-Off")
             }.joinToString(" · ").ifEmpty { "Ready" }
             builder
                 .setContentTitle("Auto-Freeze Active")
@@ -343,6 +468,7 @@ class FreezeMonitorService : Service() {
         const val ALERTS_CHANNEL_ID = "callfreeze_alerts"
         private const val LEGACY_CHANNEL_ID = "callfreeze_monitor"
         private const val BRAND_COLOR = 0xFF0EA5E9.toInt()
+        private const val APP_RULE_EXIT_GRACE_MS = 10_000L
         const val NOTIF_ID = 3001
         const val ACTION_RESTORE_NOW = "com.callfreeze.app.action.RESTORE_NOW"
         const val ACTION_REFRESH = "com.callfreeze.app.action.REFRESH_MONITOR"
@@ -351,7 +477,10 @@ class FreezeMonitorService : Service() {
         fun shouldStayAlive(context: Context): Boolean =
             FreezePrefs.getSnapshot(context) != null ||
                 (FreezePrefs.isAppRulesEnabled(context) && FreezePrefs.getAppRulesPackages(context).isNotEmpty()) ||
-                FreezePrefs.isDndSyncEnabled(context)
+                FreezePrefs.isDndSyncEnabled(context) ||
+                FreezePrefs.isChargingFreezeEnabled(context) ||
+                FreezePrefs.isLowBatteryRestoreEnabled(context) ||
+                FreezePrefs.isScreenOffRestoreEnabled(context)
 
         fun ensureChannel(context: Context) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return

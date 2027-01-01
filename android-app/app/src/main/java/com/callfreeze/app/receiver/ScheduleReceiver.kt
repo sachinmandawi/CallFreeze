@@ -3,6 +3,7 @@ package com.callfreeze.app.receiver
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.PowerManager
 import com.callfreeze.app.core.CallFreezeController
 import com.callfreeze.app.core.FreezePrefs
 import com.callfreeze.app.core.FreezeReason
@@ -53,6 +54,15 @@ class ScheduleReceiver : BroadcastReceiver() {
                             }
                             if (FreezePrefs.isScheduleEnabled(appCtx)) {
                                 ScheduleHelper.scheduleDailyWindow(appCtx)
+                            }
+                        }
+                        ScheduleHelper.ACTION_SCREEN_OFF_RESTORE -> {
+                            val pm = appCtx.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                            val stillOff = pm?.isInteractive != true
+                            if (stillOff && FreezePrefs.isScreenOffRestoreEnabled(appCtx) && FreezePrefs.getSnapshot(appCtx) != null) {
+                                AppLogger.i("ScheduleReceiver", "Screen-off timeout reached -> restoring calls")
+                                CallFreezeController.restore(appCtx, reason = FreezeReason.SCREEN_OFF)
+                                FreezeMonitorService.stopIfNotNeeded(appCtx)
                             }
                         }
                     }
