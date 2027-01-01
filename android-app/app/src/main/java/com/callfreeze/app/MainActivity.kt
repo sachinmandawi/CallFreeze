@@ -383,10 +383,6 @@ private fun CallFreezeRoot(
         CallFreezeController.refreshState(context)
     }
 
-    LaunchedEffect(openUpdateCheckSeq) {
-        if (openUpdateCheckSeq > 0) checkUpdates(manual = true)
-    }
-
     LaunchedEffect(simInfos) {
         val safe = CallFreezeController.resolveSafeSimMode(simMode, simInfos)
         if (safe != simMode) {
@@ -422,6 +418,10 @@ private fun CallFreezeRoot(
                 }
             )
         }
+    }
+
+    LaunchedEffect(openUpdateCheckSeq) {
+        if (openUpdateCheckSeq > 0) checkUpdates(manual = true)
     }
 
     BackHandler(enabled = subPage == SubPage.NONE && currentTab != MainTab.HOME) {
