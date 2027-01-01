@@ -225,35 +225,45 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    SimSlotMode.entries.forEach { mode ->
-                        val isEnabled = when (mode) {
+                    val visibleModes = SimSlotMode.entries.filter { mode ->
+                        when (mode) {
                             SimSlotMode.SIM_1 -> sim1Present
                             SimSlotMode.SIM_2 -> sim2Present
                             SimSlotMode.BOTH -> sim1Present && sim2Present
                         }
-                        val selected = isEnabled && selectedSimMode == mode
-                        val label = mode.label
-                        Box(
-                            modifier = Modifier
-                                .alpha(if (isEnabled) 1f else 0.38f)
-                                .clip(CircleShape)
-                                .background(if (selected) c.pillActive else Color.Transparent)
-                                .border(
-                                    width = 1.2.dp,
-                                    color = if (selected) c.accent else c.line,
-                                    shape = CircleShape
+                    }
+                    if (visibleModes.isEmpty()) {
+                        Text(
+                            text = "No SIM",
+                            color = c.muted,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp)
+                        )
+                    } else {
+                        visibleModes.forEach { mode ->
+                            val selected = selectedSimMode == mode
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(if (selected) c.pillActive else Color.Transparent)
+                                    .border(
+                                        width = 1.2.dp,
+                                        color = if (selected) c.accent else c.line,
+                                        shape = CircleShape
+                                    )
+                                    .clickable { onSelectSimMode(mode) }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = mode.label,
+                                    color = if (selected) c.accent else c.muted,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                    maxLines = 1
                                 )
-                                .clickable(enabled = isEnabled) { onSelectSimMode(mode) }
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = label,
-                                color = if (selected) c.accent else c.muted,
-                                fontSize = 11.5.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                                maxLines = 1
-                            )
+                            }
                         }
                     }
                 }
