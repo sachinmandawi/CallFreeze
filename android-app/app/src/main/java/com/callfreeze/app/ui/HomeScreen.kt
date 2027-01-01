@@ -232,17 +232,7 @@ fun HomeScreen(
                             SimSlotMode.BOTH -> sim1Present && sim2Present
                         }
                         val selected = isEnabled && selectedSimMode == mode
-                        val label = when (mode) {
-                            SimSlotMode.SIM_1 -> {
-                                val carrier = simInfos.getOrNull(0)?.label?.takeIf { sim1Present && it.isNotBlank() && it != "SIM 1" }
-                                if (carrier != null) "1 · ${carrier.take(10)}" else "SIM 1"
-                            }
-                            SimSlotMode.SIM_2 -> {
-                                val carrier = simInfos.getOrNull(1)?.label?.takeIf { sim2Present && it.isNotBlank() && it != "SIM 2" }
-                                if (carrier != null) "2 · ${carrier.take(10)}" else "SIM 2"
-                            }
-                            SimSlotMode.BOTH -> "Both"
-                        }
+                        val label = mode.label
                         Box(
                             modifier = Modifier
                                 .alpha(if (isEnabled) 1f else 0.38f)
