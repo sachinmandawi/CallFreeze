@@ -50,12 +50,16 @@ class BootReceiver : BroadcastReceiver() {
                         val backend = ShellBackend.resolveBackend(appCtx)
                         if (backend == BackendKind.ROOT && FreezePrefs.isRebootReapplyEnabled(appCtx)) {
                             AppLogger.i("BootReceiver", "Root available after $action -> keeping CallFreeze active")
-                            CallFreezeController.freeze(
+                            val reapplyRes = CallFreezeController.freeze(
                                 appCtx,
                                 slots = snap.activeSlots,
                                 reason = runCatching { FreezeReason.valueOf(snap.reason) }.getOrDefault(FreezeReason.MANUAL),
                                 keep5gNr = snap.keep5gNr
                             )
+                            if (reapplyRes.isFailure) {
+                                AppLogger.w("BootReceiver", "Root reboot re-apply failed: ${reapplyRes.exceptionOrNull()?.message}")
+                                showRebootRestoreReminder(appCtx)
+                            }
                             FreezeMonitorService.start(appCtx)
                         } else {
                             showRebootRestoreReminder(appCtx)

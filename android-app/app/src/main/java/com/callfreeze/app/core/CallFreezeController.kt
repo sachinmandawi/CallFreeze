@@ -321,12 +321,12 @@ object CallFreezeController {
             )
             FreezePrefs.setSnapshot(appCtx, finalSnap)
 
-            // Schedule auto-off timer if requested
+            // Schedule auto-off timer if requested; clear any expired timer on re-apply.
             if (scheduleTimerMinutes != null && scheduleTimerMinutes > 0) {
                 val offAt = System.currentTimeMillis() + scheduleTimerMinutes * 60_000L
                 FreezePrefs.setAutoOffAtMillis(appCtx, offAt)
                 ScheduleHelper.scheduleAutoOff(appCtx, offAt)
-            } else if (existingSnap == null) {
+            } else if (existingSnap == null || FreezePrefs.getAutoOffAtMillis(appCtx) in 1L..System.currentTimeMillis()) {
                 FreezePrefs.setAutoOffAtMillis(appCtx, 0L)
                 ScheduleHelper.cancelAutoOff(appCtx)
             }
@@ -401,8 +401,8 @@ object CallFreezeController {
 
             if (preset.isLegacyAirplaneToggle) {
                 val r = ShellBackend.execute(appCtx, "cmd connectivity airplane-mode enable && cmd connectivity airplane-mode disable", timeoutSeconds = 10L)
-                if (snap != null && r.isFailure) {
-                    val msg = r.exceptionOrNull()?.message ?: "Restore failed; snapshot kept"
+                if (r.isFailure) {
+                    val msg = r.exceptionOrNull()?.message ?: if (snap != null) "Restore failed; snapshot kept" else "Emergency restore failed"
                     _state.value = _state.value.copy(isBusy = false, lastError = msg)
                     return Result.failure(RuntimeException(msg))
                 }
@@ -423,8 +423,8 @@ object CallFreezeController {
                     val rIms = ShellBackend.execute(appCtx, "cmd phone ims enable -s $slot", timeoutSeconds = 8L)
                     if (rIms.isSuccess) anySlotSucceeded = true
                 }
-                if (snap != null && !anySlotSucceeded) {
-                    val msg = "Could not restore network — snapshot kept safely"
+                if (!anySlotSucceeded) {
+                    val msg = if (snap != null) "Could not restore network — snapshot kept safely" else "Could not restore network — check Shizuku/Root"
                     AppLogger.w("Controller", msg)
                     _state.value = _state.value.copy(isBusy = false, lastError = msg)
                     return Result.failure(RuntimeException(msg))

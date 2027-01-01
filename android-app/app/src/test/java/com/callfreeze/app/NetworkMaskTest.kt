@@ -98,5 +98,21 @@ class NetworkMaskTest {
         assertEquals(true, CallFreezeController.parseImsRegisteredForSlot(sample, 0))
         assertEquals(false, CallFreezeController.parseImsRegisteredForSlot(sample, 1))
         assertNull(CallFreezeController.parseImsRegisteredForSlot(sample, 2))
+
+        val contradictory = """
+            Phone Id=0
+              mImsRegistered=true
+              mImsRegistered=false
+        """.trimIndent()
+        assertNull(CallFreezeController.parseImsRegisteredForSlot(contradictory, 0))
+    }
+
+    @Test
+    fun handlesEdgeCaseModemOutputsSafely() {
+        assertEquals("11000001000000000000", NetworkMask.parse("allowed_network_types=11000001000000000000"))
+        assertEquals("11000001000000000000", NetworkMask.parse("LTE | LTE_CA | NR"))
+        assertNull(NetworkMask.parse(""))
+        assertNull(NetworkMask.parse("unknown"))
+        assertFalse(NetworkMask.blocksLegacyVoice("00000000000000000000"))
     }
 }
