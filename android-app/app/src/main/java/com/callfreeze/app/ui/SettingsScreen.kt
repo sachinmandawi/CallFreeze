@@ -45,7 +45,6 @@ fun SettingsScreen(
     totalPermissionsCount: Int,
     unlockedThemeCount: Int,
     totalThemeCount: Int,
-    logsCount: Int,
     isCheckingUpdate: Boolean,
     onTogglePreferRoot: (Boolean) -> Unit,
     onToggleRebootReapply: (Boolean) -> Unit,
@@ -154,8 +153,6 @@ fun SettingsScreen(
                 iconTint = c.cyan,
                 title = "Logs",
                 subtitle = "Activity & report",
-                badgeText = "$logsCount",
-                badgeTint = c.cyan,
                 showChevron = true,
                 onClick = onOpenLogs
             )

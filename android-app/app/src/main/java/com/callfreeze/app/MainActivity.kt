@@ -318,7 +318,6 @@ private fun CallFreezeRoot(
 
     val uiState by CallFreezeController.state.collectAsState()
     val simInfos by CallFreezeController.simInfos.collectAsState()
-    val logs by AppLogger.logsFlow.collectAsState()
 
     var currentTab by remember { mutableStateOf(MainTab.HOME) }
     var subPage by remember { mutableStateOf(SubPage.NONE) }
@@ -589,7 +588,6 @@ private fun CallFreezeRoot(
                                     totalPermissionsCount = totalPerms,
                                     unlockedThemeCount = unlockedThemeCount,
                                     totalThemeCount = totalThemeCount,
-                                    logsCount = logs.size,
                                     isCheckingUpdate = checkingUpdate,
                                     onTogglePreferRoot = {
                                         preferRoot = it
