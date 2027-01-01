@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.RestartAlt
@@ -49,6 +50,7 @@ fun SettingsScreen(
     onToggleRebootReapply: (Boolean) -> Unit,
     onOpenThemes: () -> Unit,
     onOpenPermissions: () -> Unit,
+    onOpenLogs: () -> Unit,
     onCheckUpdates: () -> Unit,
     onForceRestore: () -> Unit,
     onToast: (String) -> Unit
@@ -140,6 +142,19 @@ fun SettingsScreen(
                 onClick = {
                     onForceRestore()
                 }
+            )
+        }
+
+        CallFreezeSectionTitle("Diagnostics")
+        CallFreezeGroupCard {
+            CallFreezeActionRow(
+                icon = Icons.Rounded.Description,
+                iconBg = iconTintBg(c.cyan, c.isDark),
+                iconTint = c.cyan,
+                title = "Logs",
+                subtitle = "Activity & report",
+                showChevron = true,
+                onClick = onOpenLogs
             )
         }
 

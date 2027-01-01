@@ -45,8 +45,14 @@ class FreezeTileService : TileService() {
         val snap = FreezePrefs.getSnapshot(applicationContext)
         tile.label = "CallFreeze"
         if (snap != null) {
+            val slotsLabel = when {
+                snap.activeSlots.size >= 2 -> "SIM 1&2"
+                snap.activeSlots.size == 1 -> "SIM ${snap.activeSlots[0] + 1}"
+                else -> "Frozen"
+            }
+            val radio = if (snap.keep5gNr) "5G" else "LTE"
             tile.state = Tile.STATE_ACTIVE
-            tile.subtitle = if (snap.keep5gNr) "Frozen (5G)" else "Frozen (LTE)"
+            tile.subtitle = "$slotsLabel · $radio"
         } else {
             tile.state = Tile.STATE_INACTIVE
             tile.subtitle = "Tap to freeze"

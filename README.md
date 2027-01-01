@@ -25,13 +25,13 @@ CallFreeze is a lightweight, modern Android utility powered by **Shizuku** (non-
 ## Features
 - **1-Tap Freeze & Exact Restore:** Records your exact original network masks, settings, and any disabled IMS packages before applying. Restoring puts everything back — even after switching presets or rebooting.
 - **Dual-SIM & Single-SIM Detection:** Freeze `SIM 1`, `SIM 2`, or `Both` — empty SIM slots automatically disable cleanly.
-- **Per-App Auto Freeze:** Automatically freeze calls when selected apps open (BGMI, Free Fire, YouTube, study apps) and restore on exit.
-- **DND Sync:** Automatically freeze calls when Do Not Disturb turns ON.
-- **Daily Schedule & Auto-Off Timer:** Same-day and overnight schedules with modern HR:MIN picker plus 15m–4h auto-off timers.
+- **Per-App Auto Freeze (`Apps` tab):** Automatically freeze calls when selected apps open (BGMI, Free Fire, YouTube, study apps) with a 10s exit grace delay so brief app switches never drop protection.
+- **Smart Auto-Freeze & Safety (`Auto` tab):** DND Sync, Daily Schedule (same-day/overnight + HR:MIN picker), **Charging Freeze** (freeze on plug-in, restore on unplug), **Auto-Heal Watchdog** (re-applies freeze every 3m if OEM resets the mask), **Low-Battery Restore** (≤ 15%), and **Screen-Off Restore** (15m off).
+- **Custom Auto-Off Timer:** Compact `HR : MIN` custom duration dialog right on Home.
 - **Experimental 5G NR Keep-Alive:** Optional `LTE + LTE_CA + NR` mask (`11000001000000000000`) alongside the safe default `LTE + LTE_CA` mask (`01000001000000000000`).
-- **Quick Settings Tile & HyperOS-Resilient Notification:** One-tap freeze/restore control with instant silent status visibility.
-- **Device-Safe Presets:** Automatically detects Xiaomi HyperOS/MIUI (never disables persistent `com.mediatek.ims`), Samsung One UI (never disables `com.sec.imsservice`), Stock/Pixel, OnePlus/realme, vivo/iQOO, and Android 9–11 — clean brand logos, checkmark selection.
-- **Modern UI & 44 Themes:** Floating Glass bottom navigation, animated Hero button with snowfall effect while frozen, tap-only haptic feedback, and opt-in rewarded ad unlocks (zero banners, zero interstitials, zero startup popups).
+- **Quick Settings Tile & HyperOS-Resilient Notification:** One-tap freeze/restore control showing active SIM & radio (`SIM 1 · LTE` / `SIM 1&2 · 5G`).
+- **Automatic Device-Safe Detection:** Silently detects Xiaomi HyperOS/MIUI (never disables persistent `com.mediatek.ims`), Samsung One UI (never disables `com.sec.imsservice`), Stock/Pixel, OnePlus/realme, vivo/iQOO, and Android 9–11 in the background — zero manual preset configuration needed.
+- **4-Tab Floating Glass UI & 44 Themes:** `Freeze` · `Apps` · `Auto` · `Settings`, animated **Slide to Freeze / Restore** with snowfall, slide-over **Logs** screen (`Verify Now` live mask check + `Copy Report` & `Clear`), tap-only haptic feedback, and opt-in rewarded ad unlocks (zero banners, zero interstitials, zero startup popups).
 - **In-App GitHub Releases Updater** & live **Logs / Diagnostic Report**.
 
 ## Build & CI Secrets
@@ -44,6 +44,9 @@ GitHub Actions Secrets:
 ## Privacy & AdMob
 - [Privacy Policy](PRIVACY.md) — discloses Google AdMob opt-in rewarded ads, UMP consent (`Ad Privacy`), `AD_ID`, data retention, GitHub update checks, and local-only storage.
 - [`app-ads.txt`](app-ads.txt) — authorized seller record (`google.com, pub-5003266731020231, DIRECT, f08c47fec0942fa0`). Host this file at the root of the developer website URL listed in your store/AdMob profile (e.g., `https://<your-domain>/app-ads.txt`) for AdMob verification.
+
+## Credits
+- Underlying IMS / network-mask approach and OEM safety matrix inspired by [Foxlape/GhostMode](https://github.com/Foxlape/GhostMode) (`Apache-2.0`).
 
 ## Notes
 - While CallFreeze is active, normal cellular calls and SMS fallback are blocked; emergency call behavior depends on your carrier and firmware.

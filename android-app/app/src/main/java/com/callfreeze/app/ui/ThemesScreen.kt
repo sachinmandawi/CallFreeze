@@ -88,7 +88,8 @@ fun ThemesScreen(
     onUnlockId: (String) -> Unit,
     onSetThemeMode: (ThemeMode) -> Unit,
     onSelectTheme: (ThemeSpec, ThemeMode?) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    backEnabled: Boolean = true
 ) {
     val context = LocalContext.current
     val c = AppThemePalette
@@ -134,7 +135,7 @@ fun ThemesScreen(
         }
     }
 
-    BackHandler {
+    BackHandler(enabled = backEnabled) {
         if (pendingUnlock != null) dismissDialog() else {
             onBack()
         }

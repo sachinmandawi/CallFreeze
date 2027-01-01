@@ -12,10 +12,12 @@ object ScheduleHelper {
     const val ACTION_AUTO_OFF = "com.callfreeze.app.ACTION_AUTO_OFF"
     const val ACTION_SCHEDULE_START = "com.callfreeze.app.ACTION_SCHEDULE_START"
     const val ACTION_SCHEDULE_END = "com.callfreeze.app.ACTION_SCHEDULE_END"
+    const val ACTION_SCREEN_OFF_RESTORE = "com.callfreeze.app.ACTION_SCREEN_OFF_RESTORE"
 
     private const val REQ_AUTO_OFF = 201
     private const val REQ_SCHED_START = 202
     private const val REQ_SCHED_END = 203
+    private const val REQ_SCREEN_OFF_RESTORE = 204
 
     private fun pendingIntent(context: Context, action: String, reqCode: Int): PendingIntent {
         val intent = Intent(context, ScheduleReceiver::class.java).apply { this.action = action }
@@ -54,13 +56,23 @@ object ScheduleHelper {
         am.cancel(pendingIntent(context.applicationContext, ACTION_AUTO_OFF, REQ_AUTO_OFF))
     }
 
-    fun scheduleDailyWindow(context: Context) {
+    fun scheduleScreenOffRestore(context: Context, delayMs: Long = FreezePrefs.SCREEN_OFF_RESTORE_DELAY_MS) {
+        val appCtx = context.applicationContext
+        val triggerAt = System.currentTimeMillis() + delayMs.coerceAtLeast(60_000L)
+        setAlarmSafely(appCtx, triggerAt, pendingIntent(appCtx, ACTION_SCREEN_OFF_RESTORE, REQ_SCREEN_OFF_RESTORE))
+    }
+
+    fun cancelScreenOffRestore(context: Context) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        am.cancel(pendingIntent(context.applicationContext, ACTION_SCREEN_OFF_RESTORE, REQ_SCREEN_OFF_RESTORE))
+    }
+
+    fun scheduleDailyWindow(context: Context, nowMillis: Long = System.currentTimeMillis()) {
         val appCtx = context.applicationContext
         if (!FreezePrefs.isScheduleEnabled(appCtx)) {
             cancelDailyWindow(appCtx)
             return
         }
-        val now = System.currentTimeMillis()
         val startH = FreezePrefs.getStartHour(appCtx)
         val startM = FreezePrefs.getStartMinute(appCtx)
         val endH = FreezePrefs.getEndHour(appCtx)
@@ -71,11 +83,11 @@ object ScheduleHelper {
         }
         val days = FreezePrefs.getScheduleDays(appCtx)
 
-        val nextStart = ScheduleLogic.computeNextTriggerTime(startH, startM, days, now)
+        val nextStart = ScheduleLogic.computeNextTriggerTime(startH, startM, days, nowMillis)
         val endDays = if (ScheduleLogic.isOvernightSchedule(startH, startM, endH, endM)) {
             ScheduleLogic.shiftDaysForward(days)
         } else days
-        val nextEnd = ScheduleLogic.computeNextTriggerTime(endH, endM, endDays, now)
+        val nextEnd = ScheduleLogic.computeNextTriggerTime(endH, endM, endDays, nowMillis)
 
         setAlarmSafely(appCtx, nextStart, pendingIntent(appCtx, ACTION_SCHEDULE_START, REQ_SCHED_START))
         setAlarmSafely(appCtx, nextEnd, pendingIntent(appCtx, ACTION_SCHEDULE_END, REQ_SCHED_END))

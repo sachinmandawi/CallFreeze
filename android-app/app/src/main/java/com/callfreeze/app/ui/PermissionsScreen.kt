@@ -105,7 +105,8 @@ fun PermissionsScreen(
     shizukuActivityLeftSeq: Int,
     onRefreshStatus: () -> Unit,
     onRequestShizuku: () -> ShizukuPermissionRequestResult,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    backEnabled: Boolean = true
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -268,7 +269,7 @@ fun PermissionsScreen(
         else -> "Tap to allow"
     }
 
-    CallFreezeSubpageScaffold(title = "Permissions", onBack = onBack, toastMessage = toastMessage) {
+    CallFreezeSubpageScaffold(title = "Permissions", onBack = onBack, toastMessage = toastMessage, backEnabled = backEnabled) {
         CallFreezeGroupCard {
             val shizukuColor = if (shizukuGranted) c.mint else c.amber
             CallFreezeSwitchRow(
